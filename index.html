@@ -1,0 +1,870 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Adaptive Resume Builder</title>
+<style id="page-style"></style>
+<style>
+:root{
+  --ui-bg:#f3f4f6; --ui-panel:#fff; --ui-card:#f9fafb; --ui-line:#d9dce1; --ui-text:#1b1f24; --ui-muted:#667085;
+  --ui-accent:#2563eb; --ui-danger:#c62828; --ui-ok:#1b7f3b; --ui-warn:#a15c00;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --ui-bg:#15171b; --ui-panel:#1d2026; --ui-card:#24282f; --ui-line:#353a43; --ui-text:#e6e8eb; --ui-muted:#98a0ab; --ui-accent:#5b8cff; --ui-danger:#ff6b6b; --ui-ok:#4cc27a; --ui-warn:#e0a54a; }
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--ui-bg);color:var(--ui-text);font:13px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column}
+button,input,select,textarea{font:inherit;color:inherit}
+button,.btn{background:var(--ui-card);border:1px solid var(--ui-line);border-radius:6px;padding:5px 10px;cursor:pointer;white-space:nowrap}
+button:hover,.btn:hover{border-color:var(--ui-accent)}
+button.primary{background:var(--ui-accent);border-color:var(--ui-accent);color:#fff}
+button.icon{padding:2px 7px;line-height:1.2}
+button.on{background:var(--ui-accent);color:#fff;border-color:var(--ui-accent)}
+input[type=text],input[type=number],input[type=email],input:not([type]),select,textarea{width:100%;background:var(--ui-panel);border:1px solid var(--ui-line);border-radius:5px;padding:4px 6px}
+textarea{resize:vertical}
+input:focus,textarea:focus,select:focus{outline:2px solid var(--ui-accent);outline-offset:-1px}
+
+.bar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--ui-panel);border-bottom:1px solid var(--ui-line);flex-wrap:wrap}
+.bar .spacer{flex:1}
+.bar .doc{color:var(--ui-muted)}
+#pages{color:var(--ui-muted);min-width:70px;text-align:right}
+#pages.warn{color:var(--ui-warn);font-weight:600}
+
+main{flex:1;display:flex;min-height:0}
+#panel{width:470px;min-width:340px;max-width:60vw;resize:horizontal;overflow:auto;background:var(--ui-panel);border-right:1px solid var(--ui-line);display:flex;flex-direction:column}
+.tabs{display:flex;position:sticky;top:0;z-index:2;background:var(--ui-panel);border-bottom:1px solid var(--ui-line)}
+.tabs button{flex:1;border:0;border-radius:0;background:none;padding:9px 4px;border-bottom:2px solid transparent}
+.tabs button.active{border-bottom-color:var(--ui-accent);color:var(--ui-accent);font-weight:600}
+#tab-body{padding:10px;display:flex;flex-direction:column;gap:10px}
+#stage{flex:1;overflow:auto;padding:24px}
+
+.card{background:var(--ui-card);border:1px solid var(--ui-line);border-radius:8px}
+.card>.head{display:flex;align-items:center;gap:6px;padding:6px 8px}
+.card>.body{padding:4px 10px 10px;display:flex;flex-direction:column;gap:8px}
+.card .card{background:var(--ui-panel)}
+.card.off>.head .ttl{opacity:.45;text-decoration:line-through}
+.ttl{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
+.badge{font-size:11px;color:var(--ui-muted);border:1px solid var(--ui-line);border-radius:10px;padding:0 6px}
+.score{font-size:11px;min-width:28px;text-align:center;border-radius:10px;padding:0 5px;color:var(--ui-muted)}
+.score.sel{background:color-mix(in srgb,var(--ui-ok) 18%,transparent);color:var(--ui-ok);font-weight:600}
+.score.out{text-decoration:line-through}
+h3{margin:4px 0 0;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--ui-muted)}
+.fld{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--ui-muted);min-width:0}
+.fld>span{font-size:11px}
+.fld input,.fld textarea,.fld select{color:var(--ui-text)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+.row{display:flex;gap:6px;align-items:center}
+.row>.grow{flex:1;min-width:0}
+.bullet{display:grid;grid-template-columns:auto auto 1fr auto;gap:4px 6px;align-items:start;padding:6px;border:1px dashed var(--ui-line);border-radius:6px}
+.bullet textarea{grid-column:3;min-height:38px}
+.bullet .tags{grid-column:3}
+.bullet .ctr{grid-row:1/span 2;grid-column:4;display:flex;flex-direction:column;gap:3px;align-items:center}
+.bullet.off textarea{opacity:.45}
+.hint{font-size:11px;color:var(--ui-muted)}
+.err{color:var(--ui-danger);font-size:12px}
+.chips{display:flex;flex-wrap:wrap;gap:4px}
+.chip{font-size:11px;border-radius:10px;padding:1px 8px;border:1px solid var(--ui-line);cursor:default}
+.chip.hit{border-color:var(--ui-ok);color:var(--ui-ok)}
+.chip.miss{border-color:var(--ui-danger);color:var(--ui-danger);cursor:copy}
+.meter{height:8px;border-radius:4px;background:var(--ui-line);overflow:hidden}
+.meter>div{height:100%;background:var(--ui-ok)}
+.lib-item{display:flex;gap:6px;align-items:center;padding:6px 8px}
+.lib-item .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lib-item small{color:var(--ui-muted)}
+
+/* ---------- Resume page ---------- */
+#page{
+  --accent:#1f4e79; --fs:10.5pt; --lh:1.35; --gap:.9em; --font:Arial,sans-serif; --m:.6in; --pw:8.5in; --ph:11in;
+  font-family:var(--font);font-size:var(--fs);line-height:var(--lh);color:#111;background:#fff;
+  width:var(--pw);min-height:var(--ph);padding:var(--m);margin:0 auto;box-shadow:0 2px 14px rgba(0,0,0,.28);
+  -webkit-print-color-adjust:exact;print-color-adjust:exact;
+}
+#page.guides{background-image:linear-gradient(to top,rgba(220,40,40,.55) 1px,transparent 1px);background-repeat:repeat-y;
+  background-origin:content-box;background-clip:content-box;background-position:0 0;background-size:100% calc(var(--ph) - 2 * var(--m))}
+#page a{color:inherit;text-decoration:none}
+#page p{margin:0}
+.r-head{margin-bottom:calc(var(--gap) * .6)}
+.r-name{font-size:2.15em;line-height:1.1;margin:0;color:var(--accent);font-weight:700;letter-spacing:.01em}
+.r-title{font-size:1.12em;margin:.15em 0 .25em;color:#333}
+.r-contact{font-size:.92em;color:#333;display:flex;flex-wrap:wrap}
+.r-contact>span+span::before{content:"\00b7";margin:0 .45em;color:#999}
+.r-sec{margin-top:var(--gap)}
+.r-sec>h2{font-size:1.02em;text-transform:uppercase;letter-spacing:.08em;color:var(--accent);margin:0 0 .4em;padding-bottom:.12em;border-bottom:1px solid var(--accent);break-after:avoid}
+.r-entry{margin-bottom:calc(var(--gap) * .65);break-inside:avoid}
+.r-entry:last-child{margin-bottom:0}
+.r-row{display:flex;justify-content:space-between;gap:1em;align-items:baseline}
+.r-h{font-weight:700}
+.r-d{white-space:nowrap;color:#333;font-size:.95em}
+.r-sub{font-style:italic;color:#333}
+.r-entry ul,.r-list{margin:.18em 0 0;padding-left:1.15em}
+.r-entry li,.r-list li{margin:.08em 0}
+.r-skills>div{margin:.1em 0}
+.r-skills b{font-weight:700}
+#page mark{background:#fff09a;color:inherit;padding:0 1px;border-radius:2px}
+#page .missing{background:#fde0e0;color:#b00020;border-radius:2px}
+/* layout: classic */
+.L-classic .r-head{text-align:center}
+.L-classic .r-contact{justify-content:center}
+/* layout: compact */
+.L-compact .r-head{display:flex;justify-content:space-between;align-items:flex-end;gap:1em;border-bottom:2px solid var(--accent);padding-bottom:.35em}
+.L-compact .r-name{font-size:1.85em}
+.L-compact .r-contact{flex-direction:column;align-items:flex-end;text-align:right}
+.L-compact .r-contact>span+span::before{content:none}
+.L-compact .r-sec>h2{border:0;border-left:3px solid var(--accent);padding-left:.4em;margin-bottom:.3em}
+/* layout: modern (two column) */
+.L-modern .r-cols{display:grid;grid-template-columns:31% 1fr;gap:1.3em}
+.L-modern .r-side{border-right:1.5px solid var(--accent);padding-right:1em}
+.L-modern .r-side .r-contact{flex-direction:column}
+.L-modern .r-side .r-contact>span+span::before{content:none}
+.L-modern .r-side .r-sec:first-child{margin-top:0}
+.L-modern .r-main>.r-sec:first-child{margin-top:0}
+.L-modern .r-skills>div{margin:.3em 0}
+.L-modern .r-skills b{display:block}
+
+@media print{
+  body{background:#fff;display:block}
+  .bar,#panel{display:none!important}
+  main{display:block}
+  #stage{padding:0;overflow:visible}
+  #page{box-shadow:none;width:auto;min-height:0;padding:0;margin:0;background:none!important;zoom:1!important}
+  #page mark{background:none;padding:0}
+  #page .missing{background:none;color:inherit}
+}
+@media (max-width:860px){
+  main{flex-direction:column}
+  #panel{width:auto;max-width:none;resize:none;max-height:55vh}
+  #stage{padding:12px}
+}
+</style>
+</head>
+<body>
+<header class="bar">
+  <strong>Adaptive Resume</strong>
+  <span class="doc" id="docname"></span>
+  <span class="spacer"></span>
+  <span id="pages"></span>
+  <button id="btn-fit" title="Shrink font size / spacing until the resume fits on one page">Fit 1 page</button>
+  <button id="btn-save" title="Save to library (Ctrl+S)">Save</button>
+  <button id="btn-export" title="Download this template as JSON">Export JSON</button>
+  <label class="btn" title="Load a template JSON (or a library bundle)">Import<input type="file" id="file-import" accept=".json,application/json" hidden></label>
+  <button id="btn-pdf" class="primary" title="Opens the print dialog: choose 'Save as PDF'">Download PDF</button>
+</header>
+<main>
+  <aside id="panel">
+    <nav class="tabs" id="tabs"></nav>
+    <div id="tab-body"></div>
+  </aside>
+  <section id="stage"><div id="page"></div></section>
+</main>
+
+<script>
+'use strict';
+/* =====================================================================
+   Example / default template. Every template is plain JSON with this shape.
+   ===================================================================== */
+const EXAMPLE = {
+  meta:{ name:'Example - Software Engineer', schema:1 },
+  params:[
+    { key:'company', value:'Acme Corp' },
+    { key:'role', value:'Senior Backend Engineer' },
+    { key:'years', value:'8' }
+  ],
+  profile:{
+    name:'Alex Morgan', title:'{{role}}',
+    email:'alex.morgan@example.com', phone:'(555) 010-2030', location:'Seattle, WA',
+    links:'linkedin.com/in/alexmorgan | https://linkedin.com/in/alexmorgan\ngithub.com/alexmorgan | https://github.com/alexmorgan'
+  },
+  sections:[
+    { id:'summary', title:'Summary', type:'text', enabled:true, placement:'main', items:[
+      { id:'sum-be', tags:['backend','distributed systems','python','go','aws'], text:'Backend engineer with {{years}} years building high-throughput distributed systems in Python and Go on AWS. Excited to bring reliability and performance expertise to {{company}} as a {{role}}.' },
+      { id:'sum-fe', tags:['frontend','react','typescript','ui'], text:'Product-minded engineer with {{years}} years shipping accessible, fast React/TypeScript interfaces. Eager to help {{company}} deliver polished user experiences as a {{role}}.' },
+      { id:'sum-lead', tags:['leadership','management','mentoring','strategy'], text:'Engineering lead with {{years}} years growing teams and delivering platform roadmaps. Looking to scale engineering impact at {{company}} as a {{role}}.' }
+    ]},
+    { id:'exp', title:'Experience', type:'entries', enabled:true, placement:'main', maxItems:0, maxBullets:4, sort:'original', items:[
+      { id:'exp1', heading:'Senior Software Engineer', subheading:'Northwind Logistics', location:'Seattle, WA', start:'2021', end:'Present', tags:['backend','aws'], bullets:[
+        { id:'b11', tags:['go','kafka','distributed systems','performance'], text:'Re-architected the shipment-event pipeline in **Go** and Kafka, raising throughput 6x to 120k events/s while cutting p99 latency 70%.' },
+        { id:'b12', tags:['aws','terraform','kubernetes','devops'], text:'Migrated 40+ services to Kubernetes on AWS with Terraform, reducing infrastructure cost by $480k/yr.' },
+        { id:'b13', tags:['leadership','mentoring'], text:'Mentored 6 engineers; introduced design reviews adopted across a 60-person org.' },
+        { id:'b14', tags:['python','postgresql','sql'], text:'Built a Python/PostgreSQL pricing service handling 15M quotes/day with 99.99% availability.' },
+        { id:'b15', tags:['react','typescript','frontend'], text:'Delivered an internal React/TypeScript ops dashboard used daily by 300 dispatchers.' },
+        { id:'b16', tags:['observability','sre','reliability'], text:'Led on-call reform and SLO-based alerting (Prometheus, Grafana), cutting pages 55%.' }
+      ]},
+      { id:'exp2', heading:'Software Engineer', subheading:'Brightline Health', location:'Remote', start:'2018', end:'2021', tags:['backend','healthcare'], bullets:[
+        { id:'b21', tags:['python','django','api'], text:'Designed REST and GraphQL APIs in Python/Django serving 2M patients across 30 clinics.' },
+        { id:'b22', tags:['security','compliance','hipaa'], text:'Implemented HIPAA-compliant audit logging and field-level encryption.' },
+        { id:'b23', tags:['react','frontend','accessibility'], text:'Rebuilt patient intake flow in React; WCAG 2.1 AA compliant, completion rate +23%.' },
+        { id:'b24', tags:['ci/cd','testing','devops'], text:'Cut CI time from 40 to 9 minutes via test parallelization and caching.' }
+      ]},
+      { id:'exp3', heading:'Junior Developer', subheading:'Pixel & Pine Studio', location:'Portland, OR', start:'2016', end:'2018', tags:['frontend','javascript'], bullets:[
+        { id:'b31', tags:['javascript','frontend'], text:'Built responsive marketing sites and e-commerce storefronts for 25+ clients.' },
+        { id:'b32', tags:['php','mysql'], text:'Maintained PHP/MySQL CMS plugins with 10k+ installs.' }
+      ]}
+    ]},
+    { id:'proj', title:'Projects', type:'entries', enabled:true, placement:'main', maxItems:2, maxBullets:2, sort:'relevance', items:[
+      { id:'p1', heading:'tracekit', subheading:'Open-source Go tracing library', start:'2023', end:'', tags:['go','observability','open source'], bullets:[
+        { id:'pb11', tags:['go','opentelemetry'], text:'OpenTelemetry-compatible tracing with zero-allocation hot path; 1.8k GitHub stars.' }
+      ]},
+      { id:'p2', heading:'ui-kit-a11y', subheading:'Accessible React component library', start:'2022', end:'', tags:['react','typescript','accessibility','frontend'], bullets:[
+        { id:'pb21', tags:['react','typescript'], text:'40 headless, fully keyboard-navigable components; used by 3 companies in production.' }
+      ]},
+      { id:'p3', heading:'Fleet ML Forecaster', subheading:'Demand forecasting side project', start:'2020', end:'', tags:['python','machine learning','data'], bullets:[
+        { id:'pb31', tags:['python','pandas','machine learning'], text:'Gradient-boosted demand model (Python, pandas, LightGBM) with 12% lower MAPE than baseline.' }
+      ]}
+    ]},
+    { id:'skills', title:'Skills', type:'skills', enabled:true, placement:'side', maxItems:0, sort:'relevance', items:[
+      { id:'s1', label:'Languages', skills:'Python, Go, TypeScript, JavaScript, SQL, PHP' },
+      { id:'s2', label:'Backend & Data', skills:'Kafka, PostgreSQL, Redis, Django, GraphQL, REST, gRPC' },
+      { id:'s3', label:'Cloud & DevOps', skills:'AWS, Kubernetes, Terraform, Docker, CI/CD, Prometheus, Grafana' },
+      { id:'s4', label:'Frontend', skills:'React, Next.js, Accessibility (WCAG), CSS' }
+    ]},
+    { id:'edu', title:'Education', type:'entries', enabled:true, placement:'side', maxItems:0, maxBullets:0, sort:'original', items:[
+      { id:'e1', heading:'B.S. Computer Science', subheading:'University of Washington', start:'2012', end:'2016', tags:[], bullets:[] }
+    ]},
+    { id:'certs', title:'Certifications', type:'list', enabled:true, placement:'side', maxItems:3, sort:'relevance', items:[
+      { id:'c1', tags:['aws','cloud'], text:'AWS Certified Solutions Architect - Professional (2023)' },
+      { id:'c2', tags:['kubernetes','devops'], text:'Certified Kubernetes Administrator (2022)' },
+      { id:'c3', tags:['security'], text:'CompTIA Security+ (2019)' },
+      { id:'c4', tags:['management','agile'], text:'Certified ScrumMaster (2020)' }
+    ]}
+  ],
+  target:{ jobText:'', keywords:'', autoTailor:true, highlight:true },
+  theme:{ layout:'classic', font:'sans', size:10.5, accent:'#1f4e79', density:'normal', paper:'letter', margin:0.6, guides:true, zoom:100 }
+};
+
+/* =====================================================================
+   Constants
+   ===================================================================== */
+const TYPES = {
+  entries:{ label:'Entries (jobs, projects, education)', newItem:()=>({heading:'New entry',subheading:'',location:'',start:'',end:'',tags:[],bullets:[]}) },
+  text:   { label:'Text variants (summary / objective)', newItem:()=>({text:'',tags:[]}) },
+  skills: { label:'Skill groups', newItem:()=>({label:'Group',skills:'',tags:[]}) },
+  list:   { label:'Simple list (certs, awards)', newItem:()=>({text:'',tags:[]}) }
+};
+const FONTS = {
+  sans:'"Helvetica Neue",Helvetica,Arial,sans-serif',
+  system:'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif',
+  serif:'Georgia,"Times New Roman",serif',
+  garamond:'"EB Garamond",Garamond,"Palatino Linotype",Palatino,"Times New Roman",serif',
+  humanist:'Calibri,Candara,"Segoe UI",Optima,Arial,sans-serif'
+};
+const DENSITY = { tight:{lh:1.2,gap:.6}, compact:{lh:1.27,gap:.75}, normal:{lh:1.35,gap:.95}, airy:{lh:1.5,gap:1.25} };
+const PAPER = { letter:{w:8.5,h:11,css:'letter'}, a4:{w:8.27,h:11.69,css:'A4'} };
+const STOP = new Set(('a about above across after again all also am an and any are as at be been before being below between both but by can could did do does doing down during each either etc few for from further had has have having he her here hers him his how i if in into is it its itself just me more most must my no nor not now of off on once only or other our ours out over own per same she should so some such than that the their theirs them then there these they this those through to too under until up upon us very via was we were what when where which while who whom why will with within without would you your yours '
+ + 'ability able across apply applicants based benefits candidate candidates company day days degree desired duties e.g employer environment equal etc excellent experience experienced familiarity fast-paced full good great help highly i.e ideal including include includes job join knowledge least looking make minimum new opportunity paced plus position preferred proficiency proficient qualifications related relevant required requirements responsibilities role salary skills strong team teams time understanding work working world year years using use well within across like closely ensure etc. including. may want need needs also hiring seeking nice bonus love responsible must-have nice-to-have we\'re you\'ll you\'re our').split(/\s+/));
+
+/* =====================================================================
+   Utilities
+   ===================================================================== */
+const $ = (s, r=document) => r.querySelector(s);
+const clone = o => JSON.parse(JSON.stringify(o));
+const uid = () => Math.random().toString(36).slice(2, 9);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const splitList = s => String(s || '').split(/[,;\n]/).map(x => x.trim()).filter(Boolean);
+const slug = s => String(s || 'resume').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_') || 'resume';
+const store = {
+  get(k){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } },
+  set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } }
+};
+function h(tag, attrs, ...kids){
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})){
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'style') el.style.cssText = v;
+    else if (k === 'value') el.value = v;
+    else if (k === 'checked') el.checked = !!v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : String(c));
+  return el;
+}
+function download(name, text, type='application/json'){
+  const a = h('a', { href: URL.createObjectURL(new Blob([text], {type})), download: name });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+const rxCache = new Map();
+function rx(term){ // whole-phrase, case-insensitive matcher
+  let r = rxCache.get(term);
+  if (!r){
+    r = new RegExp('(?<![a-z0-9])' + term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![a-z0-9+#])', 'i');
+    rxCache.set(term, r);
+  }
+  return r;
+}
+
+/* =====================================================================
+   Model normalisation (fills defaults so old / hand-written JSON loads)
+   ===================================================================== */
+function normalize(d){
+  d = d && typeof d === 'object' ? d : {};
+  d.meta = Object.assign({ name:'Untitled', schema:1 }, d.meta);
+  if (!Array.isArray(d.params)) d.params = Object.entries(d.params || {}).map(([key, value]) => ({key, value}));
+  d.profile = Object.assign({ name:'', title:'', email:'', phone:'', location:'', links:'' }, d.profile);
+  d.sections = Array.isArray(d.sections) ? d.sections : [];
+  for (const s of d.sections){
+    s.id ||= uid(); s.type = TYPES[s.type] ? s.type : 'entries';
+    s.title ??= ''; s.enabled = s.enabled !== false;
+    s.placement ||= (s.type === 'skills' || s.type === 'list') ? 'side' : 'main';
+    s.maxItems = +s.maxItems || 0; s.maxBullets = +s.maxBullets || 0; s.sort ||= 'original';
+    s.items = Array.isArray(s.items) ? s.items : [];
+    for (const it of s.items){
+      it.id ||= uid(); it.enabled = it.enabled !== false; it.tags = Array.isArray(it.tags) ? it.tags : splitList(it.tags);
+      if (s.type === 'entries'){
+        it.bullets = Array.isArray(it.bullets) ? it.bullets : [];
+        it.bullets = it.bullets.map(b => typeof b === 'string' ? {text:b} : b);
+        for (const b of it.bullets){ b.id ||= uid(); b.enabled = b.enabled !== false; b.tags = Array.isArray(b.tags) ? b.tags : splitList(b.tags); b.text ??= ''; }
+      }
+    }
+  }
+  d.target = Object.assign({ jobText:'', keywords:'', autoTailor:true, highlight:true }, d.target);
+  d.theme = Object.assign(clone(EXAMPLE.theme), d.theme);
+  return d;
+}
+
+/* =====================================================================
+   Job-listing analysis and tailoring engine
+   ===================================================================== */
+function jdTerms(text){
+  const toks = (text.toLowerCase().match(/[a-z0-9][a-z0-9+#./\-']*[a-z0-9+#]|[a-z0-9]/g) || []);
+  const freq = new Map(), add = (t, n=1) => freq.set(t, (freq.get(t) || 0) + n);
+  const ok = t => t.length > 1 && !STOP.has(t) && !/^[\d.\-/]+$/.test(t);
+  for (let i = 0; i < toks.length; i++){
+    if (!ok(toks[i])) continue;
+    add(toks[i]);
+    if (i + 1 < toks.length && ok(toks[i + 1])) add(toks[i] + ' ' + toks[i + 1], 1);
+  }
+  return [...freq].filter(([t, c]) => !t.includes(' ') || c >= 2)
+    .map(([t, c]) => [t, c * (t.includes(' ') ? 1.6 : 1)]).sort((a, b) => b[1] - a[1]);
+}
+function vocabulary(doc){
+  const v = new Set();
+  for (const s of doc.sections) for (const it of s.items){
+    it.tags.forEach(t => v.add(t.toLowerCase()));
+    if (s.type === 'skills') splitList(it.skills).forEach(t => v.add(t.toLowerCase().replace(/\s*\(.*\)$/, '')));
+    (it.bullets || []).forEach(b => b.tags.forEach(t => v.add(t.toLowerCase())));
+  }
+  v.delete(''); return v;
+}
+function analyze(doc){
+  const jd = doc.target.jobText || '', manual = splitList(doc.target.keywords).map(k => k.toLowerCase());
+  const an = { active:false, terms:new Map(), jd, keyTerms:[], vocabHits:new Set() };
+  if (!jd.trim() && !manual.length) return an;
+  an.active = true;
+  for (const v of vocabulary(doc)){
+    const m = jd.toLowerCase().match(new RegExp(rx(v).source, 'gi'));
+    if (m){ an.terms.set(v, 1 + Math.min(m.length, 3)); an.vocabHits.add(v); }
+  }
+  for (const k of manual) an.terms.set(k, 4);
+  const top = jdTerms(jd).slice(0, 30);
+  for (const [t, c] of top) if (!an.terms.has(t)) an.terms.set(t, 0.4 * Math.min(c, 3));
+  an.keyTerms = [...new Set([...manual, ...an.vocabHits, ...top.map(x => x[0])])];
+  return an;
+}
+function scoreText(text, tags, an){
+  if (!an.active) return 0;
+  const tl = (tags || []).map(t => t.toLowerCase()), low = String(text || '').toLowerCase();
+  let s = 0;
+  for (const [t, w] of an.terms){ if (tl.includes(t)) s += 2 * w; else if (rx(t).test(low)) s += w; }
+  return s;
+}
+// rank + select: pinned always win, then score (if auto) then original order; output order configurable
+function rankPick(list, max, auto, scoreOf, byRelevance){
+  const rows = list.map((x, idx) => ({ x, idx, s: scoreOf(x) }));
+  const ranked = [...rows].sort((a, b) => (b.x.pinned ? 1 : 0) - (a.x.pinned ? 1 : 0) || (auto ? b.s - a.s : 0) || a.idx - b.idx);
+  let keep = max > 0 ? ranked.slice(0, max) : ranked;
+  if (!(auto && byRelevance)) keep = [...keep].sort((a, b) => a.idx - b.idx);
+  return { keep, rows };
+}
+function tailor(doc){
+  const an = analyze(doc), auto = doc.target.autoTailor && an.active;
+  const view = { an, sections:[], scores:new Map(), selected:new Set() };
+  for (const sec of doc.sections){
+    const items = sec.items.filter(i => i.enabled);
+    const bulletScore = b => scoreText(b.text, b.tags, an);
+    const itemScore = it => {
+      if (sec.type === 'entries') return scoreText([it.heading, it.subheading].join(' '), it.tags, an)
+        + 0.5 * (it.bullets || []).filter(b => b.enabled).reduce((a, b) => a + bulletScore(b), 0);
+      if (sec.type === 'skills') return scoreText(it.label + ' ' + it.skills, it.tags, an);
+      return scoreText(it.text, it.tags, an);
+    };
+    const max = sec.type === 'text' ? 1 : sec.maxItems;
+    const { keep, rows } = rankPick(items, max, auto, itemScore, sec.sort === 'relevance');
+    rows.forEach(r => view.scores.set(r.x.id, r.s));
+    if (!sec.enabled) continue;
+    const out = { sec, items:[] };
+    for (const { x:it } of keep){
+      view.selected.add(it.id);
+      const o = { it };
+      if (sec.type === 'entries'){
+        const bs = (it.bullets || []).filter(b => b.enabled);
+        const pick = rankPick(bs, sec.maxBullets, auto, bulletScore, false);
+        pick.rows.forEach(r => view.scores.set(r.x.id, r.s));
+        pick.keep.forEach(r => view.selected.add(r.x.id));
+        o.bullets = pick.keep.map(r => r.x);
+      }
+      if (sec.type === 'skills'){
+        let sk = splitList(it.skills);
+        if (auto){
+          const hit = s => rx(s.toLowerCase().replace(/\s*\(.*\)$/, '')).test(an.jd) || an.terms.has(s.toLowerCase());
+          sk = [...sk.filter(hit), ...sk.filter(s => !hit(s))];
+        }
+        o.skills = sk;
+      }
+      out.items.push(o);
+    }
+    if (out.items.length) view.sections.push(out);
+  }
+  return view;
+}
+
+/* =====================================================================
+   Rendering of the resume page
+   ===================================================================== */
+let S = normalize(store.get('rb.current') || clone(EXAMPLE));
+let VIEW = null;
+let hlRegex = null;
+
+function fmt(raw){
+  const params = Object.fromEntries(S.params.filter(p => p.key).map(p => [p.key.trim(), p.value]));
+  const missing = [];
+  // 1) substitute params on raw text (unknown/empty params become sentinels)
+  let t = String(raw ?? '').replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (m, k) =>
+    params[k] != null && params[k] !== '' ? params[k] : '\u0001' + (missing.push(k) - 1) + '\u0002');
+  // 2) escape, 3) highlight keywords, 4) **bold** / *italic*, 5) restore sentinels
+  t = esc(t);
+  if (hlRegex) t = t.replace(hlRegex, '<mark>$1</mark>');
+  t = t.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)/g, '$1<i>$2</i>');
+  return t.replace(/\u0001(\d+)\u0002/g, (m, i) => `<span class="missing">{{${esc(missing[+i])}}}</span>`);
+}
+function buildHighlighter(an){
+  hlRegex = null;
+  if (!S.target.highlight || !an.active) return;
+  const terms = [...an.terms].filter(([, w]) => w >= 1).map(([t]) => esc(t)).sort((a, b) => b.length - a.length);
+  if (!terms.length) return;
+  hlRegex = new RegExp('(?<![a-z0-9&#;])(' + terms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?![a-z0-9+#])', 'gi');
+}
+function contactHTML(){
+  const p = S.profile, parts = [];
+  if (p.email) parts.push(`<a href="mailto:${esc(p.email)}">${fmt(p.email)}</a>`);
+  if (p.phone) parts.push(fmt(p.phone));
+  if (p.location) parts.push(fmt(p.location));
+  for (const line of String(p.links || '').split('\n').map(s => s.trim()).filter(Boolean)){
+    const [label, url] = line.split('|').map(s => s.trim());
+    const href = url || (/^https?:/.test(label) ? label : 'https://' + label);
+    parts.push(`<a href="${esc(href)}">${fmt(label)}</a>`);
+  }
+  return `<div class="r-contact">${parts.map(x => `<span>${x}</span>`).join('')}</div>`;
+}
+function sectionHTML(o){
+  const { sec } = o;
+  let body = '';
+  if (sec.type === 'entries'){
+    body = o.items.map(({ it, bullets }) => {
+      const dates = [it.start, it.end].filter(Boolean).map(fmt).join(' – ');
+      const sub = it.subheading || it.location;
+      return `<div class="r-entry">
+        <div class="r-row"><span class="r-h">${fmt(it.heading)}</span><span class="r-d">${dates}</span></div>
+        ${sub ? `<div class="r-row r-sub"><span>${fmt(it.subheading)}</span><span>${fmt(it.location)}</span></div>` : ''}
+        ${bullets.length ? `<ul>${bullets.map(b => `<li>${fmt(b.text)}</li>`).join('')}</ul>` : ''}
+      </div>`;
+    }).join('');
+  } else if (sec.type === 'skills'){
+    body = `<div class="r-skills">${o.items.map(({ it, skills }) =>
+      `<div>${it.label ? `<b>${fmt(it.label)}:</b> ` : ''}${skills.map(fmt).join(', ')}</div>`).join('')}</div>`;
+  } else if (sec.type === 'list'){
+    body = `<ul class="r-list">${o.items.map(({ it }) => `<li>${fmt(it.text)}</li>`).join('')}</ul>`;
+  } else {
+    body = o.items.map(({ it }) => `<p>${fmt(it.text)}</p>`).join('');
+  }
+  return `<section class="r-sec">${sec.title ? `<h2>${fmt(sec.title)}</h2>` : ''}${body}</section>`;
+}
+function renderPreview(){
+  VIEW = tailor(S);
+  buildHighlighter(VIEW.an);
+  const th = S.theme, pg = $('#page'), paper = PAPER[th.paper] || PAPER.letter, dn = DENSITY[th.density] || DENSITY.normal;
+  pg.className = 'L-' + th.layout + (th.guides ? ' guides' : '');
+  Object.entries({ '--accent':th.accent, '--fs':th.size + 'pt', '--lh':dn.lh, '--gap':dn.gap + 'em', '--font':FONTS[th.font] || FONTS.sans,
+    '--m':th.margin + 'in', '--pw':paper.w + 'in', '--ph':paper.h + 'in' }).forEach(([k, v]) => pg.style.setProperty(k, v));
+  pg.style.zoom = (th.zoom || 100) / 100;
+  $('#page-style').textContent = `@page{size:${paper.css};margin:${th.margin}in}`;
+
+  const p = S.profile;
+  const head = `<header class="r-head"><h1 class="r-name">${fmt(p.name)}</h1>${p.title ? `<div class="r-title">${fmt(p.title)}</div>` : ''}${th.layout === 'modern' ? '' : contactHTML()}</header>`;
+  if (th.layout === 'modern'){
+    const side = VIEW.sections.filter(o => o.sec.placement === 'side'), main = VIEW.sections.filter(o => o.sec.placement !== 'side');
+    pg.innerHTML = head + `<div class="r-cols"><div class="r-side"><section class="r-sec">${contactHTML()}</section>${side.map(sectionHTML).join('')}</div><div class="r-main">${main.map(sectionHTML).join('')}</div></div>`;
+  } else {
+    pg.innerHTML = head + VIEW.sections.map(sectionHTML).join('');
+  }
+  updatePageCount();
+  updateScores();
+  $('#docname').textContent = S.meta.name ? '— ' + S.meta.name : '';
+}
+function pageCount(){
+  const pg = $('#page'), th = S.theme, paper = PAPER[th.paper] || PAPER.letter, z = pg.style.zoom;
+  pg.style.zoom = 1; pg.style.minHeight = '0';
+  const contentH = pg.scrollHeight / 96 - 2 * th.margin; // px -> in at 100% zoom
+  pg.style.zoom = z; pg.style.minHeight = '';
+  // small safety slack: print fragmentation (break-inside: avoid) can push the last line over
+  return Math.max(1, Math.ceil((contentH + 0.15) / (paper.h - 2 * th.margin)));
+}
+function updatePageCount(){
+  const n = pageCount(), el = $('#pages');
+  el.textContent = n + (n === 1 ? ' page' : ' pages');
+  el.className = n > 1 ? 'warn' : '';
+}
+function updateScores(){
+  if (!VIEW) return;
+  document.querySelectorAll('[data-score]').forEach(el => {
+    const id = el.dataset.score, s = VIEW.scores.get(id);
+    el.textContent = VIEW.an.active && s != null ? s.toFixed(1) : '';
+    el.className = 'score' + (VIEW.selected.has(id) ? ' sel' : (VIEW.an.active ? ' out' : ''));
+    el.title = VIEW.selected.has(id) ? 'Included in output (relevance score)' : 'Not included in output';
+  });
+}
+
+/* =====================================================================
+   Change handling / persistence
+   ===================================================================== */
+let tPrev = 0, tSave = 0;
+function changed(structural){
+  if (structural) renderTab();
+  clearTimeout(tPrev); tPrev = setTimeout(() => { renderPreview(); if (curTab === 'target') renderAnalysis(); }, 110);
+  clearTimeout(tSave); tSave = setTimeout(() => store.set('rb.current', S), 400);
+}
+const library = () => store.get('rb.library') || {};
+function saveToLibrary(name){
+  name = (name || '').trim(); if (!name) return;
+  const lib = library(); S.meta.name = name; S.meta.saved = new Date().toISOString();
+  lib[name] = clone(S);
+  if (!store.set('rb.library', lib)) alert('Could not save: browser storage unavailable or full. Use Export JSON instead.');
+  store.set('rb.current', S); renderPreview(); if (curTab === 'library') renderTab();
+}
+function loadDoc(doc){ S = normalize(clone(doc)); rxCache.clear(); store.set('rb.current', S); renderTab(); renderPreview(); }
+
+/* =====================================================================
+   Editor widgets
+   ===================================================================== */
+const openSet = new Set(store.get('rb.open') || ['profile', 'exp']);
+const persistOpen = () => store.set('rb.open', [...openSet]);
+function field(obj, key, label, { area=false, rows=2, ph='', type='text', onInput }={}){
+  const el = area ? h('textarea', { rows, placeholder:ph }) : h('input', { type, placeholder:ph });
+  el.value = obj[key] ?? '';
+  el.addEventListener('input', () => { obj[key] = type === 'number' ? (el.value === '' ? 0 : +el.value) : el.value; onInput && onInput(el.value); changed(); });
+  return label ? h('label', { class:'fld' }, h('span', {}, label), el) : el;
+}
+function tagsField(obj, label='Tags'){
+  const el = h('input', { type:'text', placeholder:'keywords used for matching, comma separated', value:(obj.tags || []).join(', ') });
+  el.addEventListener('input', () => { obj.tags = splitList(el.value); changed(); });
+  return label ? h('label', { class:'fld tags' }, h('span', {}, label), el) : h('div', { class:'tags' }, el);
+}
+function selectField(obj, key, label, options, cb){
+  const el = h('select', {}, Object.entries(options).map(([v, t]) => h('option', { value:v }, t)));
+  el.value = obj[key];
+  el.addEventListener('change', () => { obj[key] = el.value; cb && cb(); changed(); });
+  return h('label', { class:'fld' }, h('span', {}, label), el);
+}
+function checkbox(obj, key, title, cb){
+  const el = h('input', { type:'checkbox', title, checked: obj[key] !== false });
+  el.addEventListener('change', () => { obj[key] = el.checked; cb && cb(el.checked); changed(); });
+  return el;
+}
+function toggleLabel(obj, key, text){
+  return h('label', { class:'row' }, checkbox(obj, key, text), text);
+}
+function pinBtn(obj){
+  const b = h('button', { class:'icon' + (obj.pinned ? ' on' : ''), title:'Pin: always include, regardless of relevance' }, 'pin');
+  b.onclick = () => { obj.pinned = !obj.pinned; b.classList.toggle('on', obj.pinned); changed(); };
+  return b;
+}
+function moveCtrls(arr, i, what){
+  return [
+    h('button', { class:'icon', title:'Move up', onclick:() => { if (i > 0){ [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]]; changed(true); } } }, '↑'),
+    h('button', { class:'icon', title:'Move down', onclick:() => { if (i < arr.length - 1){ [arr[i + 1], arr[i]] = [arr[i], arr[i + 1]]; changed(true); } } }, '↓'),
+    h('button', { class:'icon', title:'Duplicate', onclick:() => { const c = clone(arr[i]); reId(c); arr.splice(i + 1, 0, c); changed(true); } }, '⧉'),
+    h('button', { class:'icon', title:'Delete', onclick:() => { if (confirm('Delete this ' + what + '?')){ arr.splice(i, 1); changed(true); } } }, '×')
+  ];
+}
+function reId(o){ if (o && typeof o === 'object'){ if ('id' in o) o.id = uid(); Object.values(o).forEach(reId); } }
+function collapsible(id, headKids, buildBody, { off=false }={}){
+  const body = h('div', { class:'body' });
+  const card = h('div', { class:'card' + (off ? ' off' : '') });
+  const caret = h('button', { class:'icon', title:'Expand / collapse' });
+  const sync = () => {
+    const open = openSet.has(id);
+    caret.textContent = open ? '▾' : '▸';
+    body.replaceChildren(); body.hidden = !open;
+    if (open) buildBody(body);
+  };
+  caret.onclick = () => { openSet.has(id) ? openSet.delete(id) : openSet.add(id); persistOpen(); sync(); };
+  card.append(h('div', { class:'head' }, caret, ...headKids), body);
+  sync();
+  return card;
+}
+
+/* =====================================================================
+   Tabs
+   ===================================================================== */
+const TABS = { content:'Content', target:'Target job', design:'Design', library:'Library', json:'JSON' };
+let curTab = store.get('rb.tab') || 'content';
+function renderTabs(){
+  $('#tabs').replaceChildren(...Object.entries(TABS).map(([k, v]) =>
+    h('button', { class: k === curTab ? 'active' : '', onclick:() => { curTab = k; store.set('rb.tab', k); renderTabs(); renderTab(); } }, v)));
+}
+function renderTab(){
+  const body = $('#tab-body'), st = $('#panel').scrollTop;
+  body.replaceChildren(...({ content:tabContent, target:tabTarget, design:tabDesign, library:tabLibrary, json:tabJSON }[curTab])());
+  $('#panel').scrollTop = st;
+  updateScores();
+  if (curTab === 'target') renderAnalysis();
+}
+
+/* ---------- Content ---------- */
+function tabContent(){
+  const out = [];
+  const p = S.profile;
+  out.push(collapsible('profile', [h('span', { class:'ttl' }, 'Profile & contact')], b => b.append(
+    h('div', { class:'grid2' }, field(p, 'name', 'Full name'), field(p, 'title', 'Headline / title', { ph:'{{role}}' })),
+    h('div', { class:'grid3' }, field(p, 'email', 'Email'), field(p, 'phone', 'Phone'), field(p, 'location', 'Location')),
+    field(p, 'links', 'Links (one per line: label | url)', { area:true, rows:2, ph:'github.com/me | https://github.com/me' })
+  )));
+
+  out.push(collapsible('params', [h('span', { class:'ttl' }, 'Parameters'), h('span', { class:'badge' }, S.params.length)], b => {
+    b.append(h('div', { class:'hint' }, 'Use {{key}} anywhere in your text. Unset parameters show red in the preview.'));
+    S.params.forEach((pr, i) => b.append(h('div', { class:'row' },
+      h('div', { style:'width:34%' }, field(pr, 'key', null, { ph:'key' })),
+      h('div', { class:'grow' }, field(pr, 'value', null, { ph:'value' })),
+      h('button', { class:'icon', title:'Remove', onclick:() => { S.params.splice(i, 1); changed(true); } }, '×'))));
+    b.append(h('button', { onclick:() => { S.params.push({ key:'', value:'' }); changed(true); } }, '+ Parameter'));
+  }));
+
+  S.sections.forEach((sec, si) => {
+    const ttl = h('span', { class:'ttl' }, sec.title || '(untitled)');
+    out.push(collapsible(sec.id, [
+      checkbox(sec, 'enabled', 'Include section in output', () => changed(true)), ttl,
+      h('span', { class:'badge' }, sec.type), ...moveCtrls(S.sections, si, 'section')
+    ], b => sectionBody(b, sec, ttl), { off: !sec.enabled }));
+  });
+
+  const typeSel = h('select', {}, Object.entries(TYPES).map(([k, v]) => h('option', { value:k }, v.label)));
+  out.push(h('div', { class:'row' }, h('div', { class:'grow' }, typeSel), h('button', { onclick:() => {
+    const id = uid();
+    S.sections.push(normalize({ sections:[{ id, title:'New section', type:typeSel.value, items:[] }] }).sections[0]);
+    openSet.add(id); changed(true);
+  } }, '+ Section')));
+  return out;
+}
+function sectionBody(b, sec, ttl){
+  const settings = [field(sec, 'title', 'Section title', { onInput:v => ttl.textContent = v || '(untitled)' })];
+  if (sec.type !== 'text') settings.push(field(sec, 'maxItems', 'Max items (0 = all)', { type:'number' }));
+  if (sec.type === 'entries') settings.push(field(sec, 'maxBullets', 'Max bullets / item', { type:'number' }));
+  b.append(h('div', { class:'grid3' }, ...settings));
+  const s2 = [];
+  if (sec.type !== 'text') s2.push(selectField(sec, 'sort', 'Order (when tailoring)', { original:'Keep my order', relevance:'Most relevant first' }));
+  s2.push(selectField(sec, 'placement', 'Column (modern layout)', { main:'Main', side:'Sidebar' }));
+  b.append(h('div', { class:'grid2' }, ...s2));
+  if (sec.type === 'text') b.append(h('div', { class:'hint' }, 'Only one variant is shown: the pinned one, else the best match for the target job, else the first enabled.'));
+
+  sec.items.forEach((it, ii) => {
+    const label = () => (sec.type === 'entries' ? it.heading : sec.type === 'skills' ? it.label : it.text) || '(empty)';
+    const ttl2 = h('span', { class:'ttl', style:'font-weight:500' }, label());
+    const relabel = () => ttl2.textContent = label().slice(0, 80);
+    b.append(collapsible(it.id, [
+      checkbox(it, 'enabled', 'Enabled', () => changed(true)), pinBtn(it), ttl2,
+      h('span', { class:'score', 'data-score':it.id }), ...moveCtrls(sec.items, ii, 'item')
+    ], ib => itemBody(ib, sec, it, relabel), { off: !it.enabled }));
+  });
+  b.append(h('button', { onclick:() => { const it = Object.assign({ id:uid(), enabled:true }, TYPES[sec.type].newItem()); sec.items.push(it); openSet.add(it.id); changed(true); } },
+    '+ ' + (sec.type === 'text' ? 'Variant' : 'Item')));
+}
+function itemBody(b, sec, it, relabel){
+  if (sec.type === 'entries'){
+    b.append(
+      h('div', { class:'grid2' }, field(it, 'heading', 'Heading (role / degree / name)', { onInput:relabel }), field(it, 'subheading', 'Subheading (org)')),
+      h('div', { class:'grid3' }, field(it, 'location', 'Location'), field(it, 'start', 'Start'), field(it, 'end', 'End')),
+      tagsField(it), h('h3', {}, 'Bullets'));
+    it.bullets.forEach((bl, bi) => {
+      const row = h('div', { class:'bullet' + (bl.enabled ? '' : ' off') },
+        checkbox(bl, 'enabled', 'Enabled', on => row.classList.toggle('off', !on)), pinBtn(bl),
+        field(bl, 'text', null, { area:true, rows:2, ph:'Achievement. Supports **bold** and {{params}}.' }),
+        h('div', { class:'ctr' }, h('span', { class:'score', 'data-score':bl.id }), ...moveCtrls(it.bullets, bi, 'bullet')),
+        h('span'), h('span'), tagsField(bl, null));
+      b.append(row);
+    });
+    b.append(h('button', { onclick:() => { it.bullets.push({ id:uid(), enabled:true, text:'', tags:[] }); changed(true); } }, '+ Bullet'));
+  } else if (sec.type === 'skills'){
+    b.append(field(it, 'label', 'Group label', { onInput:relabel }),
+      field(it, 'skills', 'Skills (comma separated; matching ones move first when tailoring)', { area:true, rows:2 }), tagsField(it));
+  } else {
+    b.append(field(it, 'text', 'Text', { area:true, rows: sec.type === 'text' ? 4 : 2, onInput:relabel }), tagsField(it));
+  }
+}
+
+/* ---------- Target job ---------- */
+function param(key){
+  let p = S.params.find(x => x.key === key);
+  if (!p){ p = { key, value:'' }; S.params.push(p); }
+  return p;
+}
+function tabTarget(){
+  const t = S.target;
+  return [
+    h('div', { class:'grid2' }, field(param('role'), 'value', 'Target role  {{role}}'), field(param('company'), 'value', 'Company  {{company}}')),
+    field(t, 'jobText', 'Paste the job listing', { area:true, rows:12, ph:'Paste the full job description here. Matching happens live.' }),
+    field(t, 'keywords', 'Extra keywords to boost (comma separated)', { ph:'e.g. kafka, platform, mentoring' }),
+    h('div', { class:'row' }, toggleLabel(t, 'autoTailor', 'Auto-tailor selection & order'), toggleLabel(t, 'highlight', 'Highlight matches (screen only)')),
+    h('div', { class:'hint' }, 'Auto-tailor scores every item, bullet and summary variant against the listing (tags weigh double), then keeps the best within each section’s limits. Pinned items always stay.'),
+    h('div', { id:'analysis', class:'card body', style:'padding:10px;display:flex;flex-direction:column;gap:8px' }),
+    h('button', { onclick:() => { if (confirm('Clear job listing and keywords?')){ t.jobText = ''; t.keywords = ''; changed(true); } } }, 'Clear target')
+  ];
+}
+function renderAnalysis(){
+  const box = $('#analysis'); if (!box || !VIEW) return;
+  const an = VIEW.an;
+  if (!an.active){ box.replaceChildren(h('div', { class:'hint' }, 'No job listing yet. Paste one above to see keyword coverage.')); return; }
+  const resume = $('#page').textContent.toLowerCase();
+  const tagSet = new Set();
+  for (const s of S.sections) for (const it of s.items) if (VIEW.selected.has(it.id)){
+    it.tags.forEach(x => tagSet.add(x.toLowerCase())); (it.bullets || []).forEach(bl => VIEW.selected.has(bl.id) && bl.tags.forEach(x => tagSet.add(x.toLowerCase())));
+  }
+  const hit = [], miss = [];
+  for (const k of an.keyTerms) (tagSet.has(k) || rx(k).test(resume) ? hit : miss).push(k);
+  const pct = Math.round(100 * hit.length / Math.max(1, an.keyTerms.length));
+  const copy = k => { navigator.clipboard?.writeText(k); };
+  box.replaceChildren(
+    h('div', { class:'row' }, h('strong', {}, 'Keyword coverage: ' + pct + '%'), h('span', { class:'hint grow', style:'text-align:right' }, hit.length + ' / ' + an.keyTerms.length + ' key terms')),
+    h('div', { class:'meter' }, h('div', { style:'width:' + pct + '%' })),
+    h('h3', {}, 'In your tailored resume'), h('div', { class:'chips' }, hit.map(k => h('span', { class:'chip hit' }, k))),
+    h('h3', {}, 'Missing (click to copy)'), h('div', { class:'chips' }, miss.map(k => h('span', { class:'chip miss', title:'Not in the tailored output. Add a bullet/tag if truthful.', onclick:() => copy(k) }, k))),
+    h('div', { class:'hint' }, 'Terms in your master content that the listing mentions: ' + (an.vocabHits.size ? [...an.vocabHits].join(', ') : 'none'))
+  );
+}
+
+/* ---------- Design ---------- */
+function tabDesign(){
+  const th = S.theme;
+  return [
+    h('div', { class:'grid2' },
+      selectField(th, 'layout', 'Layout', { classic:'Classic (centered)', compact:'Compact (dense header)', modern:'Modern (two-column)' }),
+      selectField(th, 'font', 'Font', { sans:'Helvetica / Arial', system:'System UI', humanist:'Calibri / Humanist', serif:'Georgia', garamond:'Garamond' })),
+    h('div', { class:'grid3' },
+      field(th, 'size', 'Font size (pt)', { type:'number' }),
+      field(th, 'margin', 'Margins (in)', { type:'number' }),
+      h('label', { class:'fld' }, h('span', {}, 'Accent'), (() => { const c = h('input', { type:'color', value:th.accent, style:'width:100%;height:28px' }); c.oninput = () => { th.accent = c.value; changed(); }; return c; })())),
+    h('div', { class:'grid3' },
+      selectField(th, 'density', 'Spacing', { tight:'Tight', compact:'Compact', normal:'Normal', airy:'Airy' }),
+      selectField(th, 'paper', 'Paper', { letter:'US Letter', a4:'A4' }),
+      field(th, 'zoom', 'Preview zoom %', { type:'number' })),
+    toggleLabel(th, 'guides', 'Show page-break guides (screen only)'),
+    h('div', { class:'hint' }, 'Number fields accept decimals (e.g. 10.5pt). "Fit 1 page" in the toolbar shrinks spacing, size and margins step by step.')
+  ];
+}
+function fitOnePage(){
+  const th = S.theme, order = ['airy', 'normal', 'compact', 'tight'];
+  for (let guard = 0; guard < 40 && pageCount() > 1; guard++){
+    const di = order.indexOf(th.density);
+    if (di >= 0 && di < order.length - 1 && th.density !== 'compact') th.density = order[di + 1];
+    else if (th.size > 9.5) th.size = Math.round((th.size - 0.25) * 100) / 100;
+    else if (th.margin > 0.45) th.margin = Math.round((th.margin - 0.05) * 100) / 100;
+    else if (th.density !== 'tight') th.density = 'tight';
+    else if (th.size > 9) th.size = Math.round((th.size - 0.25) * 100) / 100;
+    else break;
+    renderPreview();
+  }
+  if (pageCount() > 1) alert('Still more than one page at minimum readable settings. Lower "Max items" / "Max bullets" or disable items.');
+  changed(curTab === 'design');
+}
+
+/* ---------- Library ---------- */
+function tabLibrary(){
+  const lib = library(), names = Object.keys(lib).sort((a, b) => (lib[b].meta?.saved || '').localeCompare(lib[a].meta?.saved || ''));
+  const nameIn = h('input', { type:'text', value:S.meta.name || '', placeholder:'e.g. Acme - Senior Backend' });
+  return [
+    h('h3', {}, 'Save current'),
+    h('div', { class:'row' }, h('div', { class:'grow' }, nameIn), h('button', { class:'primary', onclick:() => {
+      const n = nameIn.value.trim(); if (!n) return;
+      if (lib[n] && n !== S.meta.name && !confirm('Overwrite "' + n + '"?')) return;
+      saveToLibrary(n);
+    } }, 'Save as')),
+    h('div', { class:'hint' }, 'Tip: keep one complete "Master" template with everything you have done, then save a tailored copy per application.'),
+    h('h3', {}, 'Saved templates (' + names.length + ')'),
+    names.length ? h('div', { class:'card' }, names.map(n => h('div', { class:'lib-item' },
+      h('div', { class:'grow' }, n, h('br'), h('small', {}, lib[n].meta?.saved ? new Date(lib[n].meta.saved).toLocaleString() : '')),
+      h('button', { onclick:() => { if (confirm('Load "' + n + '"? Unsaved changes to the current resume will be replaced.')) loadDoc(lib[n]); } }, 'Load'),
+      h('button', { title:'Download as JSON', onclick:() => download(slug(n) + '.json', JSON.stringify(lib[n], null, 2)) }, 'JSON'),
+      h('button', { class:'icon', title:'Delete', onclick:() => { if (confirm('Delete "' + n + '"?')){ delete lib[n]; store.set('rb.library', lib); renderTab(); } } }, '×')
+    ))) : h('div', { class:'hint' }, 'Nothing saved yet.'),
+    h('h3', {}, 'Start from'),
+    h('div', { class:'row' },
+      h('button', { onclick:() => { if (confirm('Replace current resume with the example?')) loadDoc(EXAMPLE); } }, 'Example'),
+      h('button', { onclick:() => { if (confirm('Start a blank resume?')) loadDoc(blank()); } }, 'Blank'),
+      h('span', { class:'grow' }),
+      h('button', { title:'Download every saved template in one file', onclick:() => download('resume-library.json', JSON.stringify({ library:lib }, null, 2)) }, 'Export library'))
+  ];
+}
+function blank(){
+  return { meta:{ name:'Untitled' }, params:[{ key:'company', value:'' }, { key:'role', value:'' }],
+    profile:{ name:'Your Name', title:'{{role}}' },
+    sections:[
+      { title:'Summary', type:'text', items:[{ text:'', tags:[] }] },
+      { title:'Experience', type:'entries', maxBullets:4, items:[] },
+      { title:'Skills', type:'skills', sort:'relevance', items:[] },
+      { title:'Education', type:'entries', items:[] }
+    ] };
+}
+
+/* ---------- JSON ---------- */
+function tabJSON(){
+  const ta = h('textarea', { rows:30, spellcheck:'false', style:'font:12px/1.4 ui-monospace,Consolas,monospace' });
+  ta.value = JSON.stringify(S, null, 2);
+  const err = h('div', { class:'err' });
+  return [
+    h('div', { class:'hint' }, 'Full template source. Edit in bulk, then Apply.'),
+    ta,
+    h('div', { class:'row' }, h('button', { class:'primary', onclick:() => {
+      try { loadDoc(JSON.parse(ta.value)); err.textContent = ''; } catch (e){ err.textContent = 'Invalid JSON: ' + e.message; }
+    } }, 'Apply'), err)
+  ];
+}
+
+/* =====================================================================
+   Toolbar, print, import
+   ===================================================================== */
+function pdfTitle(){
+  const company = (S.params.find(p => p.key === 'company') || {}).value;
+  return [S.profile.name || 'Resume', company].filter(Boolean).join(' - ') + ' Resume';
+}
+let savedTitle = document.title;
+window.addEventListener('beforeprint', () => { savedTitle = document.title; document.title = pdfTitle(); });
+window.addEventListener('afterprint', () => { document.title = savedTitle; });
+$('#btn-pdf').onclick = () => window.print();
+$('#btn-fit').onclick = fitOnePage;
+$('#btn-save').onclick = () => { const n = prompt('Save to library as:', S.meta.name || ''); if (n) saveToLibrary(n); };
+$('#btn-export').onclick = () => download(slug(S.meta.name) + '.json', JSON.stringify(S, null, 2));
+$('#file-import').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  f.text().then(txt => {
+    const data = JSON.parse(txt);
+    if (data.library && typeof data.library === 'object'){
+      const lib = Object.assign(library(), data.library); store.set('rb.library', lib);
+      alert('Imported ' + Object.keys(data.library).length + ' template(s) into the library.');
+      curTab = 'library'; renderTabs(); renderTab();
+    } else loadDoc(data);
+  }).catch(err => alert('Could not import: ' + err.message)).finally(() => { e.target.value = ''; });
+};
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's'){
+    e.preventDefault();
+    if (S.meta.name && S.meta.name !== 'Untitled') saveToLibrary(S.meta.name); else $('#btn-save').click();
+  }
+});
+
+renderTabs(); renderTab(); renderPreview();
+if (document.fonts) document.fonts.ready.then(updatePageCount);
+</script>
+</body>
+</html>
