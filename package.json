@@ -1,0 +1,8 @@
+{
+  "name": "adaptive-resume-builder",
+  "private": true,
+  "description": "Offline resume builder: one content database, tailored variants, snapshots, application tracker.",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

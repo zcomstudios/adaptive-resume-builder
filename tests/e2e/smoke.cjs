@@ -1,0 +1,72 @@
+'use strict';
+// Browser smoke test (optional; needs Playwright: `npm i -D playwright && npx playwright install chromium`).
+// Run: node tests/e2e/smoke.cjs
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const os = require('node:os');
+const fs = require('node:fs');
+const { chromium } = require('playwright');
+
+const URL = 'file://' + path.resolve(__dirname, '..', '..', 'index.html');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'resume-e2e-'));
+
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport:{ width:1400, height:950 } });
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => m.type() === 'error' && errors.push(m.text()));
+  page.on('dialog', d => d.accept());
+  const text = () => page.textContent('#page');
+  const pick = prefix => page.$eval('#variant-sel', (s, p) => [...s.options].find(o => o.text.startsWith(p)).value, prefix);
+
+  await page.goto(URL);
+  await page.waitForFunction(() => typeof DB !== 'undefined' && DB);
+  assert.equal((await page.$$('#variant-sel option')).length, 2, 'example has two variants');
+
+  // tailoring: the frontend variant picks the frontend summary
+  await page.selectOption('#variant-sel', await pick('Frontend'));
+  await page.waitForTimeout(250);
+  assert.match(await text(), /Product-minded engineer/);
+
+  // mark applied -> application + snapshot
+  await page.click('#btn-apply');
+  await page.click('dialog button:has-text("Save & open tracker")');
+  await page.waitForTimeout(300);
+  assert.equal(await page.$$eval('#view-apps tbody tr', r => r.length), 1);
+
+  // master edit in the Data view reaches the other variant, but not the snapshot
+  await page.click('#views button:has-text("Data")');
+  await page.fill('#view-data tbody tr td.wide textarea', 'E2E MASTER EDIT');
+  await page.waitForTimeout(500);
+  await page.click('#views button:has-text("Resume")');
+  await page.selectOption('#variant-sel', await pick('Backend'));
+  await page.waitForTimeout(250);
+  assert.ok((await text()).includes('E2E MASTER EDIT'), 'edit propagates');
+  await page.click('#views button:has-text("Applications")');
+  await page.click('#view-apps tbody button:has-text("View")');
+  await page.waitForTimeout(250);
+  assert.ok(await page.isVisible('#snap-banner'));
+  assert.ok(!(await text()).includes('E2E MASTER EDIT'), 'snapshot is frozen');
+
+  // printed page count matches the on-screen indicator after "Fit 1 page"
+  await page.click('#snap-banner button:has-text("Close")');
+  await page.click('#btn-fit');
+  await page.waitForTimeout(300);
+  assert.equal(await page.textContent('#pages'), '1 page');
+  await page.emulateMedia({ media:'print' });
+  const pdf = await page.pdf({ path:path.join(tmp, 'resume.pdf'), preferCSSPageSize:true });
+  await page.emulateMedia({ media:'screen' });
+  const pages = (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;
+  assert.equal(pages, 1, 'PDF has one page');
+
+  // persistence
+  await page.reload();
+  await page.waitForFunction(() => typeof DB !== 'undefined' && DB);
+  assert.equal(await page.evaluate(() => DB.applications.length), 1);
+  assert.equal(await page.evaluate(() => DB.snapshots.length), 1);
+
+  assert.deepEqual(errors, []);
+  await browser.close();
+  console.log('e2e smoke: ok');
+})().catch(e => { console.error(e); process.exit(1); });
