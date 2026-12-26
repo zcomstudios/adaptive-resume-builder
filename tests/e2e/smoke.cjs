@@ -29,6 +29,17 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'resume-e2e-'));
   await page.waitForTimeout(250);
   assert.match(await text(), /Product-minded engineer/);
 
+  // keyword coverage: equivalent wording is a match, filler is not listed
+  await page.click('#tabs button:has-text("Target job")');
+  const listing = page.locator('#tab-body textarea').first(), original = await listing.inputValue();
+  await listing.fill('Build reliable systems on k8s. Snowflake required.');
+  await page.waitForFunction(() => document.querySelector('#analysis')?.textContent.includes('snowflake'));
+  assert.ok((await page.$$eval('#analysis .chip.hit', c => c.map(x => x.textContent))).includes('k8s (you wrote Kubernetes)'));
+  assert.deepEqual(await page.$$eval('#analysis .chip.miss', c => c.map(x => x.textContent)), ['snowflake']);
+  if (process.env.SHOT) await page.screenshot({ path:process.env.SHOT });
+  await listing.fill(original);
+  await page.waitForTimeout(400);
+
   // mark applied -> application + snapshot
   await page.click('#btn-apply');
   await page.click('dialog button:has-text("Save & open tracker")');

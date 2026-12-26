@@ -13,10 +13,13 @@ const FONTS = {
 const DENSITY = { tight:{ lh:1.2, gap:.6 }, compact:{ lh:1.27, gap:.75 }, normal:{ lh:1.35, gap:.95 }, airy:{ lh:1.5, gap:1.25 } };
 const PAPER = { letter:{ w:8.5, h:11, css:'letter' }, a4:{ w:8.27, h:11.69, css:'A4' } };
 
+/** Marks listing terms, in any equivalent wording, inside already escaped text. */
 function highlighter(an){
   if (!an || !an.active) return null;
-  const terms = [...an.terms].filter(([, w]) => w >= 1).map(([t]) => escRx(esc(t))).sort((a, b) => b.length - a.length);
-  return terms.length ? new RegExp('(?<![a-z0-9&#;])(' + terms.join('|') + ')(?![a-z0-9+#])', 'gi') : null;
+  const terms = [...an.terms].filter(([, w]) => w >= 1).map(([t]) => t).sort((a, b) => b.length - a.length);
+  if (!terms.length) return null;
+  const re = new RegExp('(?<![&#;])(?:' + terms.map(t => termPattern(t).replace(/&/g, '&amp;')).join('|') + ')', 'gi');
+  return html => html.replace(re, (m, at) => isTermUse(html, at, m) ? '<mark>' + m + '</mark>' : m);
 }
 /** text -> safe HTML: {{params}}, keyword highlight, **bold**, *italic*. Unset params are flagged. */
 function makeFormatter(params, hl){
@@ -25,7 +28,7 @@ function makeFormatter(params, hl){
     let t = String(raw ?? '').replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (m, k) =>
       params[k] != null && params[k] !== '' ? params[k] : '\u0001' + (missing.push(k) - 1) + '\u0002');
     t = esc(t);
-    if (hl) t = t.replace(hl, '<mark>$1</mark>');
+    if (hl) t = hl(t);
     t = t.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)/g, '$1<i>$2</i>');
     return t.replace(/\u0001(\d+)\u0002/g, (m, i) => `<span class="missing">{{${esc(missing[+i])}}}</span>`);
   };

@@ -12,17 +12,6 @@ const nowISO = () => new Date().toISOString();
 const daysBetween = (a, b) => Math.round((new Date(b) - new Date(a)) / 86400000);
 const escRx = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-const rxCache = new Map();
-/** Whole-phrase, case-insensitive matcher (word boundaries that respect c++, c#, node.js). */
-function rx(term){
-  let r = rxCache.get(term);
-  if (!r){
-    r = new RegExp('(?<![a-z0-9])' + escRx(term) + '(?![a-z0-9+#])', 'i');
-    rxCache.set(term, r);
-  }
-  return r;
-}
-
 /* ---------- CSV (RFC 4180) ---------- */
 function toCSV(rows, cols){
   const cell = v => {

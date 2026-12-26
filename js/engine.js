@@ -3,20 +3,34 @@
    Tailoring engine: job-listing analysis, scoring, selection.
    Pure functions over (db, variant); no DOM access.
    ===================================================================== */
-const STOP = new Set(('a about above across after again all also am an and any are as at be been before being below between both but by can could did do does doing down during each either etc few for from further had has have having he her here hers him his how i if in into is it its itself just me more most must my no nor not now of off on once only or other our ours out over own per same she should so some such than that the their theirs them then there these they this those through to too under until up upon us very via was we were what when where which while who whom why will with within without would you your yours '
- + 'ability able apply applicants based benefits candidate candidates company day days degree desired duties e.g employer environment equal excellent experience experienced familiarity fast-paced full good great help highly i.e ideal including include includes job join knowledge least looking make minimum new opportunity paced plus position preferred proficiency proficient qualifications related relevant required requirements responsibilities role salary skills strong team teams time understanding work working world year years using use well like closely ensure may want need needs hiring seeking nice bonus love responsible must-have nice-to-have we\'re you\'ll you\'re').split(/\s+/));
-
+/** Key terms of a listing, strongest first: [{ term, weight }]. Equivalent wordings are counted together. */
 function jdTerms(text){
-  const toks = String(text).toLowerCase().match(/[a-z0-9][a-z0-9+#./\-']*[a-z0-9+#]|[a-z0-9]/g) || [];
-  const freq = new Map(), add = t => freq.set(t, (freq.get(t) || 0) + 1);
-  const ok = t => t.length > 1 && !STOP.has(t) && !/^[\d.\-/]+$/.test(t);
-  for (let i = 0; i < toks.length; i++){
-    if (!ok(toks[i])) continue;
-    add(toks[i]);
-    if (i + 1 < toks.length && ok(toks[i + 1])) add(toks[i] + ' ' + toks[i + 1]);
+  let s = String(text).replace(/\u2019/g, "'");
+  const found = new Map();                        // termKey -> { term, count, phrase }
+  const add = (term, n = 1, phrase = false) => {
+    const k = termKey(term), f = found.get(k);
+    if (f) f.count += n; else found.set(k, { term:term.toLowerCase().replace(/\s+/g, ' '), count:n, phrase });
+  };
+  // known terms first; blank them out so their parts are not listed again
+  for (const g of TERM_GROUPS){
+    const uses = findTerm(s, g[0]);
+    if (!uses.length) continue;
+    add(uses[0].text, uses.length);
+    for (const u of uses) s = s.slice(0, u.index) + '|'.repeat(u.text.length) + s.slice(u.index + u.text.length);
   }
-  return [...freq].filter(([t, c]) => !t.includes(' ') || c >= 2)
-    .map(([t, c]) => [t, c * (t.includes(' ') ? 1.6 : 1)]).sort((a, b) => b[1] - a[1]);
+  // phrases never cross punctuation
+  for (const part of s.toLowerCase().split(/[,;:!?()[\]{}|\u2022\u2013\u2014"\n\r]+|\.(?=\s|$)|\s[-*/]\s/)){
+    const toks = (part.match(/[a-z0-9][a-z0-9+#.&/\-']*[a-z0-9+#]|[a-z0-9]/g) || [])
+      .flatMap(t => t.includes('/') ? t.split('/') : [t]).map(t => t.replace(/'s$/, ''));
+    toks.forEach((t, i) => {
+      if (isStopWord(t)) return;
+      const weak = isWeakWord(t), next = toks[i + 1];
+      if (!weak) add(t);
+      if (next && !isStopWord(next) && !(weak && isWeakWord(next))) add(t + ' ' + next, 1, true);
+    });
+  }
+  return [...found.values()].filter(f => !f.phrase || f.count >= 2)
+    .map(f => ({ term:f.term, weight:f.count * (f.phrase ? 1.6 : 1) })).sort((a, b) => b.weight - a.weight);
 }
 const skillKey = s => s.toLowerCase().replace(/\s*\(.*\)$/, '').trim();
 function vocabulary(db){
@@ -30,21 +44,27 @@ function analyze(db, v){
   const an = { active:false, terms:new Map(), jd, keyTerms:[], vocabHits:new Set() };
   if (!jd.trim() && !manual.length) return an;
   an.active = true;
+  const seen = new Set();                         // one entry per meaning; earlier sources win
+  const add = (term, weight) => {
+    const k = termKey(term);
+    if (!k || seen.has(k)) return;
+    seen.add(k); an.terms.set(term, weight); an.keyTerms.push(term);
+  };
+  for (const k of manual) add(k, 4);
   for (const t of vocabulary(db)){
-    const m = jd.match(new RegExp(rx(t).source, 'gi'));
-    if (m){ an.terms.set(t, 1 + Math.min(m.length, 3)); an.vocabHits.add(t); }
+    const uses = findTerm(jd, t);
+    if (!uses.length) continue;
+    an.vocabHits.add(t);
+    add(uses[0].text.toLowerCase().replace(/\s+/g, ' '), 1 + Math.min(uses.length, 3));   // shown in the listing's wording
   }
-  for (const k of manual) an.terms.set(k, 4);
-  const top = jdTerms(jd).slice(0, 30);
-  for (const [t, c] of top) if (!an.terms.has(t)) an.terms.set(t, 0.4 * Math.min(c, 3));
-  an.keyTerms = [...new Set([...manual, ...an.vocabHits, ...top.map(x => x[0])])];
+  for (const { term, weight } of jdTerms(jd).slice(0, 30)) add(term, 0.4 * Math.min(weight, 3));
   return an;
 }
 function scoreText(text, tags, an){
   if (!an.active) return 0;
-  const tl = (tags || []).map(t => t.toLowerCase()), low = String(text || '').toLowerCase();
+  const keys = new Set((tags || []).map(termKey));
   let s = 0;
-  for (const [t, w] of an.terms){ if (tl.includes(t)) s += 2 * w; else if (rx(t).test(low)) s += w; }
+  for (const [t, w] of an.terms){ if (keys.has(termKey(t))) s += 2 * w; else if (hasTerm(text, t)) s += w; }
   return s;
 }
 /** Pinned first, then score (when auto), then original order. Output order: relevance or original. */
@@ -95,7 +115,8 @@ function tailor(db, v){
       if (sec.type === 'skills'){
         let sk = splitList(it.skills);
         if (auto){
-          const hit = s => rx(skillKey(s)).test(an.jd) || an.terms.has(s.toLowerCase());
+          const wanted = new Set([...an.terms.keys()].map(termKey));
+          const hit = s => hasTerm(an.jd, skillKey(s)) || wanted.has(termKey(s));
           sk = [...sk.filter(hit), ...sk.filter(s => !hit(s))];
         }
         o.skills = sk;
@@ -115,14 +136,19 @@ function viewText(view){
   }
   return parts.filter(Boolean).join('\n');
 }
+/** hit / miss key terms. via: term -> your wording, when the output only uses an equivalent one ("kubernetes" -> "k8s"). */
 function coverage(view, db){
   const an = view.an;
-  if (!an.active) return { pct:0, hit:[], miss:[] };
+  if (!an.active) return { pct:0, hit:[], miss:[], via:new Map() };
   const text = viewText(view), tags = new Set();
-  for (const r of [...db.items, ...db.bullets]) if (view.selected.has(r.id)) r.tags.forEach(t => tags.add(t.toLowerCase()));
-  const hit = [], miss = [];
-  for (const k of an.keyTerms) (tags.has(k) || rx(k).test(text) ? hit : miss).push(k);
-  return { pct: Math.round(100 * hit.length / Math.max(1, an.keyTerms.length)), hit, miss };
+  for (const r of [...db.items, ...db.bullets]) if (view.selected.has(r.id)) r.tags.forEach(t => tags.add(termKey(t)));
+  const hit = [], miss = [], via = new Map();
+  for (const k of an.keyTerms){
+    const uses = findTerm(text, k);
+    (uses.length || tags.has(termKey(k)) ? hit : miss).push(k);
+    if (uses.length && !uses.some(u => foldTerm(u.text) === foldTerm(k))) via.set(k, uses[0].text);
+  }
+  return { pct: Math.round(100 * hit.length / Math.max(1, an.keyTerms.length)), hit, miss, via };
 }
 /** id -> number of variants whose output includes it. */
 function usage(db){
