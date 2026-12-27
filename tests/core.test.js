@@ -263,3 +263,40 @@ test('highlighting marks equivalent wordings only as whole terms', () => {
   assert.ok(html.includes('<mark>Kubernetes</mark>'));
   assert.ok(html.includes('<mark>Go</mark>'));
 });
+
+const TECH_JD = `Electro-Mechanical Technician
+Company: Initech Devices (Precision Rigs, Inc. / PRX)
+Location: 1 Main St, Boulder, CO
+Pay Range: $21.90 - $28.77/hr
+
+About the Job
+PRX builds vacuum systems in Boulder, CO.
+* Assemble wiring harnesses from wiring diagrams, BOMs and assembly prints.
+* Soldering, crimping, cable assembly and root-cause analysis. Troubleshoot wiring diagrams.
+* Pneumatic systems; ERP/MRP experience.
+
+Compensation and Benefits
+* $21.90 - $28.77/hr in Boulder, CO.
+* Dental, 401(k), ESPP, PTO, pet insurance.
+
+Preferred Qualifications
+* Optics.`;
+
+test('hands-on technical listing: skills in, employer, place, pay and benefits out', () => {
+  const terms = C.jdTerms(TECH_JD).map(x => x.term);
+  for (const k of ['wiring harnesses', 'wiring diagrams', 'boms', 'assembly prints', 'soldering', 'crimping', 'cable assembly', 'root-cause analysis',
+    'troubleshoot', 'pneumatic', 'erp', 'mrp', 'optics', 'vacuum systems']) assert.ok(terms.includes(k), k);
+  for (const k of ['initech', 'prx', 'boulder', 'co', 'hr', 'espp', 'pto', 'pet', 'diagrams', 'harnesses', 'root'])
+    assert.ok(!terms.includes(k), k);
+});
+
+test('trade wordings match across forms', () => {
+  const resume = 'Electromechanical assembler: soldered wire harnesses, read blueprints and bills of materials, preventative maintenance.';
+  for (const k of ['electro-mechanical', 'soldering', 'wiring harness', 'engineering drawings', 'BOMs', 'preventive maintenance'])
+    assert.ok(C.hasTerm(resume, k), k);
+  assert.ok(!C.hasTerm('$28/hr', 'human resources'));
+});
+
+test('a listing pasted as one long line is still read', () => {
+  assert.ok(C.jdTerms('Company: Initech. ' + 'We need someone for the job. '.repeat(8) + 'Snowflake required.').some(x => x.term === 'snowflake'));
+});

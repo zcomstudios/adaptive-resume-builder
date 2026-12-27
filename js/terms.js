@@ -112,11 +112,51 @@ google ads
 patient care
 vital signs
 care plan
+electro-mechanical|electromechanical
+assembly|assemble|assembled|assembling
+fabrication|fabricate|fabricated|fabricating
+installation|install|installed|installing
+soldering|solder|soldered
+crimping|crimp|crimped
+calibration|calibrate|calibrated|calibrating
+troubleshooting|troubleshoot|troubleshot|trouble shooting
+commissioning|commissioned
+wire harness|wiring harness
+cable assembly
+wiring diagram
+schematic|electrical schematic|schematic diagram|wiring schematic
+engineering drawing|technical drawing|mechanical drawing|assembly drawing|assembly print|blueprint
+work instructions
+bill of materials|bills of materials|bom
+material requirements planning|materials requirements planning|mrp
+root cause analysis|root cause|rca
+corrective action
+preventive maintenance|preventative maintenance
+equipment maintenance
+field service
+functional testing|functional test
+system integration|systems integration
+new product introduction|npi
+continuous improvement
+process improvement
+lean manufacturing
+quality control|qc
+standard operating procedure|sop
+printed circuit board|pcb
+programmable logic controller|plc
+computer numerical control|cnc
+surface mount technology|surface mount|smt
+electrostatic discharge|esd
+vacuum system
 `.trim().split('\n').map(l => l.split('|'));
 
+/** Longer names first, so "cable assembly" is found before "assembly". */
+const SCAN_ORDER = [...TERM_GROUPS].sort((a, b) => b[0].split(/[\s-]/).length - a[0].split(/[\s-]/).length);
+
 /** Wordings that are also ordinary English. They count only when capitalised like the skill,
-    or when written as an entry of a list ("python, go, java"). */
+    or, for LISTABLE ones, when written as an entry of a list ("python, go, java"). */
 const AMBIGUOUS = { go:/^(Go|GO)$/, node:/^(Node|NODE)$/, rest:/^REST$/, hr:/^HR$/, sem:/^SEM$/, ml:/^ML$/ };
+const LISTABLE = new Set(['go', 'node']);
 
 /** Skipped everywhere, and never part of a phrase. */
 const STOP_WORDS = new Set(`a about above across after again against all along already also always am among an and any anyone are around as at away be because been
@@ -139,7 +179,9 @@ real recent regular regularly related relevant reliable reliably religion remote
 significant similar simple simply single skilled small smart smooth solid special specific status strategic strong strongly successful successfully sufficient suitable superior supportive talented
 thoughtful timely top total tough track traditional truly trusted typical typically ultimately unique useful usual vacation valid valuable variety various veteran vibrant vision weekend weekends weekly well whole wide willing willingness wonderful
 world world-class worldwide year years yearly
-a.m am pm p.m monthly annual annually quarterly hour hours hourly week weeks month months minute minutes time times junior jr sr mid mid-level entry-level inc llc ltd corp usd
+a.m am pm p.m monthly annual annually quarterly hour hours hourly week weeks month months minute minutes time times junior jr sr mid mid-level entry-level inc llc ltd corp usd ago last min max limited verbal clean upkeep high-tech subsidiary supervision nasdaq nyse
+401k espp pto fsa hsa bonuses profit-sharing coverage match ged diploma
+manufactures manufactured scientific ultra-low preventive corrective
 january february march april june july august september october november december monday tuesday wednesday thursday friday saturday sunday`.split(/\s+/));
 
 /** Verbs listings use around the real skill. All regular endings are covered (build, builds, building). */
@@ -176,7 +218,8 @@ const inflect = v => {
 const VERB_FORMS = new Set(STOP_VERBS.flatMap(inflect));
 
 /** Singular form of a word; leaves short words and endings such as -ss, -us, -sis alone. */
-const singular = w => /^[a-z]{2,}ies$/.test(w) && w.length > 4 ? w.slice(0, -3) + 'y'
+const singular = w => /sses$/.test(w) ? w.slice(0, -2)
+  : /^[a-z]{2,}ies$/.test(w) && w.length > 4 ? w.slice(0, -3) + 'y'
   : /[a-z]{2}s$/.test(w) && w.length > 3 && !/(ss|us|sis|js|aws|ios|sas|saas|bls|acls|cms)$/.test(w) ? w.slice(0, -1) : w;
 /** Lower case, hyphens as spaces, last word singular. */
 const foldTerm = t => {
@@ -191,7 +234,7 @@ const termKey = t => { const f = foldTerm(t), g = GROUP_OF.get(f); return g ? fo
 const formPattern = f => {
   const words = foldTerm(f).split(' '), last = words.pop();
   const tail = /[^aeiou]y$/.test(last) && last.length > 3 ? escRx(last.slice(0, -1)) + '(?:y|ies)'
-    : escRx(last) + (/[a-z&]{2}$/.test(last) && !/(s|js)$/.test(last) ? 's?' : '');
+    : /ss$/.test(last) ? last + '(?:es)?' : escRx(last) + (/[a-z&]{2}$/.test(last) && !/(s|js)$/.test(last) ? 's?' : '');
   // "js" must not match inside "node.js"
   return (/^(js|ts)$/.test(f) ? '(?<!\\.)' : '') + [...words.map(escRx), tail].join('[\\s-]+');
 };
@@ -212,7 +255,7 @@ function isTermUse(text, at, word){
   if (!cased) return true;
   const before = text.slice(0, at), after = text.slice(at + word.length);
   if (/^[\s-]+(to|above|beyond|through|over|the extra|live)\b/i.test(after)) return false;
-  return cased.test(word) || /(^|[,;/(|\u2022\n])\s*$/.test(before);
+  return cased.test(word) || LISTABLE.has(word.toLowerCase()) && /(^|[,;/(|\u2022\n])\s*$/.test(before);
 }
 const termRxCache = new Map();
 /** Every use of a term, in any equivalent wording: [{ index, text }]. */
@@ -228,3 +271,27 @@ const NUMBERISH = /^[$\d.,\-/+%]+(k|m|b|x|st|nd|rd|th)?\+?$/;
 /** Ambiguous wordings are filler here: their real uses are found by findTerm first. */
 const isStopWord = w => w.length < 2 || w in AMBIGUOUS || NUMBERISH.test(w) || STOP_WORDS.has(w) || VERB_FORMS.has(w) || /'(re|ll|ve|d|t|m)$/.test(w);
 const isWeakWord = w => WEAK_NOUNS.has(w) || WEAK_NOUNS.has(singular(w));
+
+const META_LINE = /^\W*(company|employer|location|address|hours|schedule|shift|job type|employment type|pay|pay type|pay range|salary|salary range|compensation|wage|last updated|posted|date posted|job id|req(uisition)? id)\s*:/i;
+const PERKS_HEADING = /^\W*(compensation|(our |employee )?benefits|perks|pay (and|&)|total rewards|what we offer|why (join|work)|equal (employment )?opportunity|eeo)\b/i;
+const WORK_HEADING = /^\W*(about|what you|who you|your|the role|job|position|role|key|responsibilit|dut(y|ies)|requirement|(\w+ )?qualification|(\w+ )?(experience|skills)|minimum|preferred|required|must|nice)/i;
+/** The parts of a listing that describe the work: no header fields, no pay and benefits section, no employer or place names. */
+function workText(jd, company = ''){
+  const names = [company], keep = [];
+  let perks = false;
+  for (const line of String(jd).split(/\r?\n/)){
+    const m = line.length < 200 && line.match(META_LINE);     // longer: a listing pasted without line breaks
+    if (m){
+      if (/^(company|employer|location)$/i.test(m[1])) names.push(line.slice(m[0].length));
+      continue;
+    }
+    const heading = line.trim().length < 60 && !/^\s*[*\u2022\-]|[.;,]\s*$/.test(line);
+    if (heading && keep.some(l => l.trim()) && PERKS_HEADING.test(line)) perks = true;
+    else if (heading && perks && WORK_HEADING.test(line)) perks = false;
+    if (!perks) keep.push(line);
+  }
+  let text = keep.join('\n');
+  const parts = names.flatMap(n => n.split(/[,/()|]/)).map(n => n.replace(/\b(inc|llc|ltd|corp)\b\.?/gi, '').trim()).filter(n => /^[A-Z].+/.test(n));
+  for (const n of parts.sort((a, b) => b.length - a.length)) text = text.replace(new RegExp('(?<![A-Za-z0-9])' + escRx(n) + '(-based)?(?![A-Za-z0-9])', 'g'), '|');
+  return text;
+}

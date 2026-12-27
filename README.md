@@ -45,7 +45,7 @@ db
 4. Text sections (summary) show exactly one version: pinned, else best match, else first.
 5. Within skill groups, skills the listing mentions move to the front.
 6. Equivalent wordings match (`k8s` = `Kubernetes`, `Postgres` = `PostgreSQL`, plurals, hyphens). Coverage shows *(you wrote ...)* when your wording differs from the listing's, because some screening software only matches exact wording.
-7. Filler words (`build`, `systems`, `reliable`) are left out of the key terms, unless they are one of your own tags, skills or extra keywords. Both word lists are in `js/terms.js`.
+7. Filler words (`build`, `systems`, `reliable`) are left out of the key terms, unless they are one of your own tags, skills or extra keywords. So are the employer's name and location, pay lines and the benefits section, when the listing labels them. The word lists are in `js/terms.js`.
 
 ## Storage
 

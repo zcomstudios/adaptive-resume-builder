@@ -4,15 +4,15 @@
    Pure functions over (db, variant); no DOM access.
    ===================================================================== */
 /** Key terms of a listing, strongest first: [{ term, weight }]. Equivalent wordings are counted together. */
-function jdTerms(text){
-  let s = String(text).replace(/\u2019/g, "'");
+function jdTerms(text, company){
+  let s = workText(text, company).replace(/\u2019/g, "'");
   const found = new Map();                        // termKey -> { term, count, phrase }
   const add = (term, n = 1, phrase = false) => {
     const k = termKey(term), f = found.get(k);
     if (f) f.count += n; else found.set(k, { term:term.toLowerCase().replace(/\s+/g, ' '), count:n, phrase });
   };
   // known terms first; blank them out so their parts are not listed again
-  for (const g of TERM_GROUPS){
+  for (const g of SCAN_ORDER){
     const uses = findTerm(s, g[0]);
     if (!uses.length) continue;
     add(uses[0].text, uses.length);
@@ -29,7 +29,15 @@ function jdTerms(text){
       if (next && !isStopWord(next) && !(weak && isWeakWord(next))) add(t + ' ' + next, 1, true);
     });
   }
-  return [...found.values()].filter(f => !f.phrase || f.count >= 2)
+  // a phrase and its words say the same thing once: keep the phrase unless its main word also stands alone
+  for (const [k, f] of [...found]){
+    if (!f.phrase) continue;
+    if (f.count < 2){ found.delete(k); continue; }
+    const words = f.term.split(' '), alone = w => found.get(termKey(w));
+    if (words.some(w => isWeakWord(w)) && words.some(w => !isWeakWord(w) && alone(w)?.count > f.count)) found.delete(k);
+    else for (const w of words) if (alone(w) && !alone(w).phrase && alone(w).count <= f.count) found.delete(termKey(w));
+  }
+  return [...found.values()]
     .map(f => ({ term:f.term, weight:f.count * (f.phrase ? 1.6 : 1) })).sort((a, b) => b.weight - a.weight);
 }
 const skillKey = s => s.toLowerCase().replace(/\s*\(.*\)$/, '').trim();
@@ -57,7 +65,7 @@ function analyze(db, v){
     an.vocabHits.add(t);
     add(uses[0].text.toLowerCase().replace(/\s+/g, ' '), 1 + Math.min(uses.length, 3));   // shown in the listing's wording
   }
-  for (const { term, weight } of jdTerms(jd).slice(0, 30)) add(term, 0.4 * Math.min(weight, 3));
+  for (const { term, weight } of jdTerms(jd, resolveParams(db, v).company).slice(0, 60)) add(term, 0.4 * Math.min(weight, 3));
   return an;
 }
 function scoreText(text, tags, an){
