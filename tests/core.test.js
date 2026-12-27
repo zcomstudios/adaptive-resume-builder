@@ -6,11 +6,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const FILES = ['util.js', 'model.js', 'engine.js', 'render.js', 'example.js'];
+const FILES = ['util.js', 'terms.js', 'model.js', 'engine.js', 'render.js', 'example.js'];
 const EXPORTS = 'clone uid splitList toCSV parseCSV newDB newVariant newSection newItem newBullet newApplication normalizeDB importV1 migrateLegacy ' +
   'curVariant stateOf setState secCfg resolveParams itemsOf bulletsOf moveRecord deleteItem deleteSection duplicateItem duplicateVariant deleteVariant ' +
   'tagIndex renameTag deleteTag setStatus appStats bulletRows itemRows importBulletRows importItemRows BULLET_COLS ITEM_COLS ' +
-  'analyze tailor coverage usage viewText renderResume makeFormatter pdfTitle exampleDB EXAMPLE_V1 EXAMPLE_JD_FRONTEND';
+  'analyze tailor coverage usage viewText renderResume makeFormatter pdfTitle exampleDB EXAMPLE_V1 EXAMPLE_JD_FRONTEND ' +
+  'termKey hasTerm jdTerms';
 
 function load(){
   const src = FILES.map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8')).join('\n;\n')
@@ -193,4 +194,109 @@ test('profile links only produce http(s)/mailto hrefs', () => {
   const html = C.renderResume(db, v, C.tailor(db, v)).html;
   assert.ok(!html.includes('javascript:'));
   assert.ok(html.includes('href="https://site.com"'));
+});
+
+const coverFor = (jobText, edit = () => {}) => {
+  const db = fresh(), v = backend(db);
+  v.target.jobText = jobText; v.target.keywords = '';
+  edit(db, v);
+  const view = C.tailor(db, v);
+  return { db, v, view, cov:C.coverage(view, db) };
+};
+
+test('equivalent wordings share a key; related but different skills do not', () => {
+  const same = [['k8s', 'Kubernetes'], ['Postgres', 'PostgreSQL'], ['AWS', 'Amazon Web Services'], ['CI/CD', 'continuous integration'],
+    ['front-end', 'frontend'], ['REST APIs', 'RESTful API'], ['KPIs', 'key performance indicators'], ['cross functional', 'cross-functional']];
+  for (const [a, b] of same) assert.equal(C.termKey(a), C.termKey(b), a + ' = ' + b);
+  const different = [['java', 'javascript'], ['sql', 'postgresql'], ['c++', 'c#'], ['react', 'react native'], ['aws', 'azure']];
+  for (const [a, b] of different) assert.notEqual(C.termKey(a), C.termKey(b), a + ' != ' + b);
+  assert.ok(!C.hasTerm('Java', 'javascript'));
+  assert.ok(!C.hasTerm('Node.js', 'javascript'));
+});
+
+test('a listing saying k8s matches a resume saying Kubernetes, and the other way round', () => {
+  const a = coverFor('We run k8s on Amazon Web Services with Postgres.');
+  for (const k of ['k8s', 'amazon web services', 'postgres']) assert.ok(a.cov.hit.includes(k), k);
+  assert.equal(a.cov.via.get('k8s'), 'Kubernetes');
+  assert.ok(a.view.scores.get('b12') > 0);
+  const b = coverFor('Kubernetes required.', db => {
+    for (const r of [...db.items, ...db.bullets]){
+      r.tags = r.tags.filter(t => t !== 'kubernetes');
+      for (const f of ['text', 'skills', 'heading']) if (r[f]) r[f] = r[f].replace(/Kubernetes/gi, 'k8s');
+    }
+  });
+  assert.ok(b.cov.hit.includes('kubernetes'));
+  assert.equal(b.cov.via.get('kubernetes'), 'k8s');
+});
+
+test('one meaning is listed and counted once', () => {
+  const { cov } = coverFor('Kubernetes (k8s). K8s experience. Kubernetes.', (db, v) => { v.target.keywords = 'k8s'; });
+  assert.equal([...cov.hit, ...cov.miss].filter(k => C.termKey(k) === C.termKey('k8s')).length, 1);
+});
+
+test('missing terms leave out filler and keep real skills', () => {
+  const { cov } = coverFor('You\u2019ll build and maintain reliable systems, collaborate with partners, and go above and beyond. 5+ years building services. '
+    + 'Build tools with Snowflake and Airflow. Project management and HubSpot a plus.');
+  const all = [...cov.hit, ...cov.miss];
+  for (const k of ['build', 'building', 'systems', 'reliable', 'maintain', 'services', 'collaborate', 'partners', 'tools', '5+', 'beyond', 'go'])
+    assert.ok(!all.includes(k), k);
+  for (const k of ['snowflake', 'airflow', 'project management', 'hubspot']) assert.ok(cov.miss.includes(k), k);
+});
+
+test('a filler word still counts when it is your own tag or extra keyword', () => {
+  const { cov } = coverFor('Design and build systems.', (db, v) => { v.target.keywords = 'systems'; db.bullets[0].tags.push('design'); });
+  assert.ok([...cov.hit, ...cov.miss].includes('systems'));
+  assert.ok(cov.hit.includes('design'));
+});
+
+test('skills that are ordinary words need the skill spelling or a list', () => {
+  assert.ok(C.hasTerm('Services in Go and Rust', 'golang'));
+  assert.ok(C.hasTerm('python, go, java', 'golang'));
+  assert.ok(!C.hasTerm('ready to go the extra mile', 'golang'));
+  assert.ok(!C.hasTerm('Go-to-market strategy', 'golang'));
+  assert.ok(!C.hasTerm('and the rest of the team', 'rest api'));
+});
+
+test('highlighting marks equivalent wordings only as whole terms', () => {
+  const { db, v, view } = coverFor('k8s and Golang', (d, x) => { x.target.highlight = true; });
+  const html = C.renderResume(db, v, view).html;
+  assert.ok(html.includes('<mark>Kubernetes</mark>'));
+  assert.ok(html.includes('<mark>Go</mark>'));
+});
+
+const TECH_JD = `Electro-Mechanical Technician
+Company: Initech Devices (Precision Rigs, Inc. / PRX)
+Location: 1 Main St, Boulder, CO
+Pay Range: $21.90 - $28.77/hr
+
+About the Job
+PRX builds vacuum systems in Boulder, CO.
+* Assemble wiring harnesses from wiring diagrams, BOMs and assembly prints.
+* Soldering, crimping, cable assembly and root-cause analysis. Troubleshoot wiring diagrams.
+* Pneumatic systems; ERP/MRP experience.
+
+Compensation and Benefits
+* $21.90 - $28.77/hr in Boulder, CO.
+* Dental, 401(k), ESPP, PTO, pet insurance.
+
+Preferred Qualifications
+* Optics.`;
+
+test('hands-on technical listing: skills in, employer, place, pay and benefits out', () => {
+  const terms = C.jdTerms(TECH_JD).map(x => x.term);
+  for (const k of ['wiring harnesses', 'wiring diagrams', 'boms', 'assembly prints', 'soldering', 'crimping', 'cable assembly', 'root-cause analysis',
+    'troubleshoot', 'pneumatic', 'erp', 'mrp', 'optics', 'vacuum systems']) assert.ok(terms.includes(k), k);
+  for (const k of ['initech', 'prx', 'boulder', 'co', 'hr', 'espp', 'pto', 'pet', 'diagrams', 'harnesses', 'root'])
+    assert.ok(!terms.includes(k), k);
+});
+
+test('trade wordings match across forms', () => {
+  const resume = 'Electromechanical assembler: soldered wire harnesses, read blueprints and bills of materials, preventative maintenance.';
+  for (const k of ['electro-mechanical', 'soldering', 'wiring harness', 'engineering drawings', 'BOMs', 'preventive maintenance'])
+    assert.ok(C.hasTerm(resume, k), k);
+  assert.ok(!C.hasTerm('$28/hr', 'human resources'));
+});
+
+test('a listing pasted as one long line is still read', () => {
+  assert.ok(C.jdTerms('Company: Initech. ' + 'We need someone for the job. '.repeat(8) + 'Snowflake required.').some(x => x.term === 'snowflake'));
 });

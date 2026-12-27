@@ -154,7 +154,9 @@ function renderAnalysis(){
   box.replaceChildren(
     h('div', { class:'row' }, h('strong', {}, 'Keyword coverage: ' + cov.pct + '%'), h('span', { class:'grow' }), h('span', { class:'hint' }, cov.hit.length + ' / ' + VIEW.an.keyTerms.length + ' key terms')),
     h('div', { class:'meter' }, h('div', { style:'width:' + cov.pct + '%' })),
-    h('h3', {}, 'In your tailored resume'), h('div', { class:'chips' }, cov.hit.map(k => h('span', { class:'chip hit' }, k))),
+    h('h3', {}, 'In your tailored resume'), h('div', { class:'chips' }, cov.hit.map(k => h('span', { class:'chip hit',
+      title:cov.via.has(k) ? 'Same meaning, different wording. Some screening software only matches the exact wording, so consider using the listing\u2019s.' : null },
+      k + (cov.via.has(k) ? ' (you wrote ' + cov.via.get(k) + ')' : '')))),
     h('h3', {}, 'Missing (click to copy)'), h('div', { class:'chips' }, cov.miss.map(k => h('span', { class:'chip miss', title:'Not in the output. Add a bullet or tag only if it is true.',
       onclick:() => { navigator.clipboard?.writeText(k); toast('Copied "' + k + '"'); } }, k))),
     h('div', { class:'hint' }, 'Your tags/skills the listing mentions: ' + ([...VIEW.an.vocabHits].join(', ') || 'none')));

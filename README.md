@@ -44,6 +44,8 @@ db
 3. Per section: pinned first, then best score (when auto-tailor is on), cut to *Max items*. Bullets the same, cut to *Max bullets*. Output keeps your order unless the section is set to "Best match first".
 4. Text sections (summary) show exactly one version: pinned, else best match, else first.
 5. Within skill groups, skills the listing mentions move to the front.
+6. Equivalent wordings match (`k8s` = `Kubernetes`, `Postgres` = `PostgreSQL`, plurals, hyphens). Coverage shows *(you wrote ...)* when your wording differs from the listing's, because some screening software only matches exact wording.
+7. Filler words (`build`, `systems`, `reliable`) are left out of the key terms, unless they are one of your own tags, skills or extra keywords. So are the employer's name and location, pay lines and the benefits section, when the listing labels them. The word lists are in `js/terms.js`.
 
 ## Storage
 
@@ -74,6 +76,7 @@ Automatic on first load: data in the v1 browser storage (`rb.current` + saved li
 index.html          shell; loads the scripts below in order
 app.css             UI and resume page styles (incl. print)
 js/util.js          helpers, CSV, DOM builder
+js/terms.js         equivalent wordings, filler words, term matching
 js/model.js         schema, normalisation, v1 import/migration, mutations, tags, tracker stats, CSV mapping
 js/engine.js        listing analysis, scoring, selection (tailor), coverage, usage
 js/render.js        resume HTML renderer (pure)
