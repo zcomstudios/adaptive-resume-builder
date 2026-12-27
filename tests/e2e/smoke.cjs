@@ -24,6 +24,10 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'resume-e2e-'));
   await page.waitForFunction(() => typeof DB !== 'undefined' && DB);
   assert.equal((await page.$$('#variant-sel option')).length, 2, 'example has two variants');
 
+  // the white of the resume page covers its margins, also with page-break guides on
+  assert.ok(await page.$eval('#page', e => e.classList.contains('guides')));
+  assert.match(await page.$eval('#page', e => getComputedStyle(e).backgroundClip), /border-box$/);
+
   // tailoring: the frontend variant picks the frontend summary
   await page.selectOption('#variant-sel', await pick('Frontend'));
   await page.waitForTimeout(250);
