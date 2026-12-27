@@ -30,11 +30,11 @@ const toggleLabel = (obj, key, text, cb) => h('label', { class:'row chk' }, chec
 const badge = (text, cls = '') => h('span', { class:'badge ' + cls }, text);
 
 /** Up / down / duplicate / delete buttons. Each handler mutates DB; a structural re-render follows. */
-function moveBtns({ up, down, dup, del, what = 'item', opts }){
+function moveBtns({ up, down, dup, del, what = 'item', scope = '', opts }){
   const run = fn => () => { if (fn() !== false) changed(Object.assign({ structural:true }, opts)); };
   return [
-    up && h('button', { class:'icon', title:'Move up', onclick:run(up) }, '\u2191'),
-    down && h('button', { class:'icon', title:'Move down', onclick:run(down) }, '\u2193'),
+    up && h('button', { class:'icon', title:'Move up' + scope, onclick:run(up) }, '\u2191'),
+    down && h('button', { class:'icon', title:'Move down' + scope, onclick:run(down) }, '\u2193'),
     dup && h('button', { class:'icon', title:'Duplicate', onclick:run(dup) }, '\u29c9'),
     del && h('button', { class:'icon', title:'Delete ' + what, onclick:run(() => confirm('Delete this ' + what + ' from the master content? It disappears from every variant.') ? del() : false) }, '\u00d7')
   ];

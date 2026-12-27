@@ -40,6 +40,27 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'resume-e2e-'));
   await listing.fill(original);
   await page.waitForTimeout(400);
 
+  // section arrows reorder this variant only; the order survives a reload and can be undone
+  const heads = () => page.$$eval('#page h2', e => e.map(x => x.textContent));
+  const other = await pick('Backend'), mine = await pick('Frontend');
+  await page.click('#tabs button:has-text("Content")');
+  const before = await heads();
+  await page.locator('#tab-body > .card', { hasText:'Education' }).locator('> .head button[title^="Move up"]').click();
+  await page.waitForTimeout(700);
+  const after = await heads();
+  assert.ok(after.indexOf('Education') < before.indexOf('Education'), 'section moved up');
+  if (process.env.SHOT_ORDER) await page.screenshot({ path:process.env.SHOT_ORDER });
+  await page.reload();
+  await page.waitForFunction(() => typeof DB !== 'undefined' && DB);
+  assert.deepEqual(await heads(), after, 'order saved');
+  await page.selectOption('#variant-sel', other);
+  await page.waitForTimeout(250);
+  assert.equal(await page.$('#own-order'), null, 'other variant keeps the shared order');
+  await page.selectOption('#variant-sel', mine);
+  await page.click('#own-order button:has-text("Use shared order")');
+  await page.waitForTimeout(250);
+  assert.deepEqual(await heads(), before);
+
   // mark applied -> application + snapshot
   await page.click('#btn-apply');
   await page.click('dialog button:has-text("Save & open tracker")');

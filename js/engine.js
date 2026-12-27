@@ -95,7 +95,7 @@ function tailor(db, v){
   const bScore = b => scoreText(textOf(v, b), b.tags, an);
   const eligible = r => { const s = stateOf(v, r.id); return s === 'pin' || (s !== 'off' && !r.archived); };
   const pinned = r => stateOf(v, r.id) === 'pin';
-  for (const sec of db.sections){
+  for (const sec of orderedSections(db, v)){
     const cfg = secCfg(v, sec.id);
     const all = itemsOf(db, sec.id);
     for (const it of all){

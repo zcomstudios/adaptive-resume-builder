@@ -7,7 +7,7 @@ Offline resume builder with one content database at its core. Tailor it to each 
 | Concept | What it is |
 |---|---|
 | **Master content** | Every section, item (job, project, degree, skill group, summary version, cert) and bullet, stored once with tags. The single source of truth. |
-| **Variant** | A tailored resume: target job, parameters, section limits, per-item `auto` / `pin` / `off`, optional variant-specific wording, design. Variants *reference* content by id; they never copy it. Edit a bullet once and every variant updates. |
+| **Variant** | A tailored resume: target job, parameters, section order and limits, per-item `auto` / `pin` / `off`, optional variant-specific wording, design. Variants *reference* content by id; they never copy it. Edit a bullet once and every variant updates. |
 | **Snapshot** | A frozen, read-only copy of a variant exactly as rendered. Later edits never change it. Re-printable as PDF. |
 | **Application** | A tracker row: company, role, status history, dates, next action, notes, the job listing text, the variant used and the snapshot actually sent. |
 
@@ -17,7 +17,7 @@ Data model (see `js/model.js`):
 db
 ├─ profile, params[]                      defaults for {{placeholders}}
 ├─ sections[] ─< items[] ─< bullets[]     master content (tags on items and bullets)
-├─ variants[]                             { target, params, theme, sections{limits}, state{id: pin|off}, overrides{id: text} }
+├─ variants[]                             { target, params, theme, sections{limits}, order[], state{id: pin|off}, overrides{id: text} }
 ├─ snapshots[]                            { variantId, html, page settings, text, job listing }
 └─ applications[]                         { status, history[], variantId, snapshotId, jobText, ... }
 ```
@@ -25,7 +25,7 @@ db
 ## Views
 
 - **Resume**: editor plus live page preview for the selected variant.
-  - *Content*: master text and tags. Per-variant controls: `auto/pin/off` per item/bullet, section on/off, max items, max bullets, order. **variant wording** gives a bullet or summary different text in this variant only.
+  - *Content*: master text and tags. Per-variant controls: `auto/pin/off` per item/bullet, section on/off, section order, max items, max bullets, item order. The arrows on a section move it in this variant only; **Use shared order** undoes that, **Make this the shared order** applies it to every variant without an order of its own. **variant wording** gives a bullet or summary different text in this variant only.
   - *Target job*: role, company, listing text, extra keywords. Keyword coverage with matched and missing terms.
   - *Design*: layout (classic / compact / two-column), font, size, spacing, accent, margins, Letter/A4. **Fit 1 page** shrinks spacing, size and margins step by step until the resume fits.
   - *Variants*: create, duplicate, rename, delete. Snapshots of the current variant.
@@ -60,7 +60,7 @@ Export bullets or items, edit text or tags in Excel / Google Sheets, then import
 
 ## Upgrading from v1 (single-template version)
 
-Automatic on first load: data in the v1 browser storage (`rb.current` + saved library) becomes one content database with one variant per saved template. Content is merged by id; where a saved copy had different wording for the same bullet, that wording becomes a variant override. v1 template JSON files (e.g. `templates/example-software-engineer.json`) and `resume-library.json` bundles can also be imported from Settings.
+Automatic on first load: data in the v1 browser storage (`rb.current` + saved library) becomes one content database with one variant per saved template. Content is merged by id; where a saved copy had different wording for the same bullet, that wording becomes a variant override; where it had a different section order, the variant keeps that order. v1 template JSON files (e.g. `templates/example-software-engineer.json`) and `resume-library.json` bundles can also be imported from Settings.
 
 ## Text formatting
 
