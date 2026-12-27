@@ -19,7 +19,7 @@ function renderResumeTab(){
 function tabContent(){
   const v = V(), p = DB.profile, out = [];
   out.push(h('div', { class:'hint' }, 'Text and tags are master content shared by all variants. ',
-    badge('auto/pin/off', 'st'), ', section limits, ', badge('variant wording', 'vw'), ' apply only to ', h('b', {}, v.name), '.'));
+    badge('auto/pin/off', 'st'), ', section order and limits, ', badge('variant wording', 'vw'), ' apply only to ', h('b', {}, v.name), '.'));
 
   out.push(collapsible('profile', [h('span', { class:'ttl' }, 'Profile & contact')], b => b.append(
     h('div', { class:'grid2' }, field(p, 'name', 'Full name'), field(p, 'title', 'Headline / title', { ph:'{{role}}' })),
@@ -49,7 +49,10 @@ function tabContent(){
     b.append(h('button', { onclick:() => { DB.params.push({ key:'', value:'' }); changed({ structural:true }); } }, '+ Parameter'));
   }));
 
-  for (const sec of DB.sections) out.push(sectionCard(sec));
+  if (v.order.length) out.push(h('div', { class:'row wrap', id:'own-order' }, h('span', { class:'hint grow' }, 'This variant has its own section order.'),
+    h('button', { title:'Go back to the order shared by all variants', onclick:() => { v.order = []; changed({ structural:true }); } }, 'Use shared order'),
+    h('button', { title:'Variants with their own order keep it', onclick:() => { shareOrder(DB, v); changed({ structural:true }); toast('Section order is now the shared one'); } }, 'Make this the shared order')));
+  for (const sec of orderedSections(DB, v)) out.push(sectionCard(sec));
 
   const typeSel = h('select', {}, Object.entries(SECTION_TYPES).map(([k, t]) => h('option', { value:k }, t.label)));
   out.push(h('div', { class:'row' }, h('div', { class:'grow' }, typeSel), h('button', { onclick:() => {
@@ -62,7 +65,7 @@ function sectionCard(sec){
   const ttl = h('span', { class:'ttl' }, sec.title || '(untitled)');
   return collapsible(sec.id, [
     checkbox(cfg, 'enabled', 'Include this section in this variant', null, { structural:true }), ttl, badge(sec.type),
-    ...moveBtns({ what:'section', up:() => moveRecord(DB.sections, sec, -1), down:() => moveRecord(DB.sections, sec, 1),
+    ...moveBtns({ what:'section', up:() => moveSection(DB, v, sec, -1), down:() => moveSection(DB, v, sec, 1), scope:' in this variant',
       dup:() => duplicateSection(DB, sec), del:() => deleteSection(DB, sec.id) })
   ], b => {
     b.append(h('div', { class:'grid2' }, field(sec, 'title', 'Section title', { onInput:t => ttl.textContent = t || '(untitled)' }),

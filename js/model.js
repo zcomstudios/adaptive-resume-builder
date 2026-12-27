@@ -10,6 +10,7 @@
      bullets[]   { id, itemId, text, tags[] }
      variants[]  { id, name, params[], target, theme,
                    sections:{ [sectionId]: { enabled, maxItems, maxBullets, sort } },
+                   order:[sectionId],                              variant-specific section order; empty = shared order
                    state:{ [itemOrBulletId]: 'pin' | 'off' },     absent = auto
                    overrides:{ [itemOrBulletId]: text } }          variant-specific wording
      snapshots[] { id, variantId, variantName, created, label, html, pageClass, pageVars, pageCss, text }
@@ -43,7 +44,7 @@ function newDB(){
 }
 function newVariant(name){
   return { id:uid(), name:name || 'New variant', created:nowISO(), updated:nowISO(), notes:'',
-    params:[], target:clone(DEFAULT_TARGET), theme:clone(DEFAULT_THEME), sections:{}, state:{}, overrides:{} };
+    params:[], target:clone(DEFAULT_TARGET), theme:clone(DEFAULT_THEME), sections:{}, order:[], state:{}, overrides:{} };
 }
 function newSection(type, title){ return { id:uid(), title:title || 'New section', type, placement: type === 'skills' || type === 'list' ? 'side' : 'main' }; }
 function newItem(sectionId, type){
@@ -83,6 +84,7 @@ function normalizeDB(d){
     for (const k of Object.keys(nv)) if (v[k] == null) v[k] = nv[k];
     v.target = Object.assign(clone(DEFAULT_TARGET), v.target);
     v.theme = Object.assign(clone(DEFAULT_THEME), v.theme);
+    v.order = Array.isArray(v.order) ? [...new Set(v.order)].filter(id => secIds.has(id)) : [];
     if (!Array.isArray(v.params)) v.params = Object.entries(v.params || {}).map(([key, value]) => ({ key, value }));
   }
   if (!d.variants.length) d.variants.push(newVariant('Master'));
@@ -107,11 +109,13 @@ function importV1(db, doc, opts = {}){
   }
   if (doc.target) Object.assign(v.target, doc.target);
   if (doc.theme) Object.assign(v.theme, doc.theme);
+  const order = [];
   const markState = (src, id) => { if (src.enabled === false) v.state[id] = 'off'; else if (src.pinned) v.state[id] = 'pin'; };
   for (const s of doc.sections || []){
     const type = SECTION_TYPES[s.type] ? s.type : 'entries';
     let sec = db.sections.find(x => x.id && x.id === s.id);
     if (!sec){ sec = { id:s.id || uid(), title:s.title || '', type, placement:s.placement || newSection(type).placement }; db.sections.push(sec); }
+    order.push(sec.id);
     v.sections[sec.id] = { enabled:s.enabled !== false, maxItems:+s.maxItems || 0, maxBullets:+s.maxBullets || 0, sort:s.sort || 'original' };
     for (const it of s.items || []){
       let ex = it.id && db.items.find(x => x.id === it.id);
@@ -130,6 +134,7 @@ function importV1(db, doc, opts = {}){
       }
     }
   }
+  setOrder(db, v, order);
   db.variants.push(v);
   if (opts.select || !db.meta.currentVariant) db.meta.currentVariant = v.id;
   return v;
@@ -156,6 +161,19 @@ function secCfg(v, sid){
   for (const [k, d] of Object.entries(DEFAULT_SECCFG)) if (c[k] == null) c[k] = d;
   return c;
 }
+/** Sections in the order this variant shows them. Sections its own order does not list yet follow their shared-order neighbour. */
+function orderedSections(db, v){
+  if (!v.order.length) return db.sections;
+  const out = v.order.map(id => sectionById(db, id)).filter(Boolean);
+  db.sections.forEach((s, i) => { if (!out.includes(s)) out.splice(i ? out.indexOf(db.sections[i - 1]) + 1 : 0, 0, s); });
+  return out;
+}
+/** Gives the variant its own section order; an order equal to the shared one is not stored. */
+function setOrder(db, v, ids){
+  v.order = [...new Set(ids)];
+  const own = orderedSections(db, v);
+  v.order = own.every((s, i) => s === db.sections[i]) ? [] : own.map(s => s.id);
+}
 function resolveParams(db, v){
   const m = {};
   for (const p of db.params) if (p.key) m[p.key.trim()] = p.value ?? '';
@@ -179,7 +197,20 @@ function moveRecord(arr, rec, dir, sameGroup = () => true){
   [arr[i], arr[j]] = [arr[j], arr[i]];
   return true;
 }
-function forgetId(db, id){ for (const v of db.variants){ delete v.state[id]; delete v.overrides[id]; delete v.sections[id]; } }
+function moveSection(db, v, sec, dir){
+  const list = [...orderedSections(db, v)];
+  if (!moveRecord(list, sec, dir)) return false;
+  setOrder(db, v, list.map(s => s.id));
+  return true;
+}
+/** Makes this variant's order the shared one. Variants with their own order keep it. */
+function shareOrder(db, v){
+  const own = db.variants.filter(x => x !== v && x.order.length).map(x => [x, orderedSections(db, x).map(s => s.id)]);
+  db.sections = [...orderedSections(db, v)];
+  v.order = [];
+  for (const [x, ids] of own) setOrder(db, x, ids);
+}
+function forgetId(db, id){ for (const v of db.variants){ v.order = v.order.filter(x => x !== id); delete v.state[id]; delete v.overrides[id]; delete v.sections[id]; } }
 function deleteBullet(db, id){ db.bullets = db.bullets.filter(b => b.id !== id); forgetId(db, id); }
 function deleteItem(db, id){
   for (const b of bulletsOf(db, id)) deleteBullet(db, b.id);

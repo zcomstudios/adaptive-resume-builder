@@ -10,7 +10,7 @@ const FILES = ['util.js', 'terms.js', 'model.js', 'engine.js', 'render.js', 'exa
 const EXPORTS = 'clone uid splitList toCSV parseCSV newDB newVariant newSection newItem newBullet newApplication normalizeDB importV1 migrateLegacy ' +
   'curVariant stateOf setState secCfg resolveParams itemsOf bulletsOf moveRecord deleteItem deleteSection duplicateItem duplicateVariant deleteVariant ' +
   'tagIndex renameTag deleteTag setStatus appStats bulletRows itemRows importBulletRows importItemRows BULLET_COLS ITEM_COLS ' +
-  'analyze tailor coverage usage viewText renderResume makeFormatter pdfTitle exampleDB EXAMPLE_V1 EXAMPLE_JD_FRONTEND ' +
+  'analyze tailor coverage usage viewText renderResume orderedSections moveSection shareOrder duplicateSection makeFormatter pdfTitle exampleDB EXAMPLE_V1 EXAMPLE_JD_FRONTEND ' +
   'termKey hasTerm jdTerms';
 
 function load(){
@@ -132,6 +132,59 @@ test('normalizeDB accepts a raw v1 document and drops orphans', () => {
   assert.equal(db.schema, 2);
   db.bullets.push({ id:'orphan', itemId:'nope', text:'x', tags:[] });
   assert.ok(!C.normalizeDB(db).bullets.some(b => b.id === 'orphan'));
+});
+
+const orderOf = (db, v) => C.orderedSections(db, v).map(s => s.id).join();
+test('moving a section changes that variant only, in both layouts', () => {
+  const db = fresh(), f = frontend(db), b = backend(db), shared = orderOf(db, b);
+  const edu = db.sections.find(s => s.id === 'edu');
+  while (C.moveSection(db, f, edu, -1));
+  assert.equal(orderOf(db, f).split(',')[0], 'edu');
+  assert.equal(orderOf(db, b), shared);
+  for (const layout of ['classic', 'modern']){
+    f.theme.layout = b.theme.layout = layout;
+    const html = v => C.renderResume(db, v, C.tailor(db, v)).html;
+    assert.ok(html(f).indexOf('>Education<') < html(f).indexOf('>Skills<'));
+    assert.ok(html(b).indexOf('>Education<') > html(b).indexOf('>Skills<'));
+  }
+  while (C.moveSection(db, f, edu, 1));
+  C.moveSection(db, f, edu, -1);
+  assert.equal(orderOf(db, f), shared);
+  assert.equal(f.order.length, 0, 'back at the shared order nothing is stored');
+});
+test('own section order survives added, duplicated and deleted sections and a reload', () => {
+  const db = fresh(), f = frontend(db);
+  C.moveSection(db, f, db.sections.find(s => s.id === 'edu'), -1);
+  const copy = C.duplicateSection(db, db.sections.find(s => s.id === 'exp'));
+  const added = C.newSection('list', 'Awards'); db.sections.push(added);
+  C.deleteSection(db, 'proj');
+  const want = ['summary', 'exp', copy.id, 'edu', 'skills', 'certs', added.id].join();
+  assert.equal(orderOf(db, f), want);
+  f.order.push('gone', 'edu');
+  const back = C.normalizeDB(C.clone(db));
+  assert.equal(orderOf(back, frontend(back)), want);
+  const old = C.clone(db); old.variants.forEach(v => delete v.order);
+  C.normalizeDB(old);
+  assert.equal(orderOf(old, frontend(old)), old.sections.map(s => s.id).join(), 'databases without the field use the shared order');
+});
+test('sharing an order reaches variants without one and leaves custom ones alone', () => {
+  const db = fresh(), f = frontend(db), b = backend(db);
+  const third = C.duplicateVariant(db, b, 'Third');
+  C.moveSection(db, f, db.sections.find(s => s.id === 'edu'), -1);
+  C.moveSection(db, third, db.sections.find(s => s.id === 'certs'), -1);
+  const mine = orderOf(db, f), custom = orderOf(db, third);
+  C.shareOrder(db, f);
+  assert.equal(orderOf(db, f), mine);
+  assert.equal(orderOf(db, b), mine);
+  assert.equal(orderOf(db, third), custom);
+});
+test('v1 import keeps each saved resume\'s section order', () => {
+  const a = C.clone(C.EXAMPLE_V1), b = C.clone(C.EXAMPLE_V1);
+  b.sections.reverse(); b.meta.name = 'Reversed';
+  const db = C.migrateLegacy(a, { Reversed:b });
+  assert.equal(orderOf(db, db.variants[0]), a.sections.map(s => s.id).join());
+  assert.equal(orderOf(db, db.variants[1]), b.sections.map(s => s.id).join());
+  assert.equal(db.variants[0].order.length, 0);
 });
 
 test('deleting content cleans variant references', () => {
